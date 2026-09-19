@@ -314,7 +314,8 @@ the released function~\cite{chainhash} (\Cref{sec:ph}), timed with the same
 harness on the same machine from its $64$-byte ($128$-byte for
 ChainHash-128) uniformly random key, the key model of its bound; the key
 column counts its resident expanded key, $56$ words derived from the $8$
-random ones ($112$ from $16$).  Its SMHasher3 bytes-per-cycle figures are in
+random ones ($112$ from $16$); the $512$-byte figure of ChainHash-128 is the
+M2 Pro's short-message path.  Its SMHasher3 bytes-per-cycle figures are in
 \Cref{sec:experiments:smhasher}.}
 \label{tab:injective:adversarial}
 \begin{tabular}{lrrrr}
@@ -349,61 +350,13 @@ Multiply-shift (fixed length)               & $L{+}1$ & 64 & --- & 16.5 \\
 \end{table}
 
 \paragraph{ChainHash.}
-The rows labelled ChainHash are the released hash of \cite{chainhash},
-specified in \Cref{sec:ph}.  It composes three ingredients of this paper in
-the way that UMAC, VMAC and CLHASH compose a polynomial with
-NH~\cite{black1999umac,lemire2015clhash}: carry-less NH over $256$-byte
-blocks (one \texttt{PMULL} per $16$ bytes, the words of a block paired as
-$(w_i,w_{i+8})$ so that every SIMD width takes both operands straight from
-two loads), Horner's rule in one independent key word $y$ over
-$\F_{2^{64}}$ that combines the reduced block values with the byte length
-as leading coefficient, the integer-add twist of \Cref{sec:ph:twist}, and
-the degree-$5$ finalizer evaluated with three multiplications,
-$\lfloor5/2\rfloor+1$ as in \Cref{thm:main}, by the characteristic-$2$
-circuit whose coefficient map is a bijection of $\F^5$ (\Cref{lem:ph:chain}
-gives the explicit decoder).  The second level is deliberately not the
-injective recurrence: with a constant multiplier the digest is one
-polynomial identity in the block values, so $k$ parallel lanes (each
-multiplying by $y^k$), a lazily reduced $128$-bit state, any SIMD width and
-any chunking of a stream are evaluation orders of the same polynomial and
-give the same digest, whereas the recurrence's message-dependent multiplier
-$b_t+y$ makes the chain serial: composing two steps costs extra products,
-and no evaluation over more words saves one.  The price is one key word per
-message word of a block, the NH key; the released key model derives those
-$32$ words as the powers $s,\dots,s^{32}$ of one random word, at a proved
-cost of at most $32/2^{64}$ in the bound.  For two distinct messages of at
-most $8L$ bytes, fixed independently of the $64$ random key bytes, the
-collision probability is at most $(p(L)+d(L))/2^{64}$ with $p(L)$ the block
-count and $d(L)\le32$ (\Cref{thm:ph:collision}); the score
-$\min_L\log_2(L/\varepsilon(L))$ of the table is $63$, and ChainHash-128,
-the same construction over $\F_{2^{128}}$ with $512$-byte blocks, scores
-$127$.  Conditioned on the pre-final values of up to five messages being
-distinct, which fails with probability at most $\binom t2(p(L)+d(L)-1)/2^{64}$,
-the five finalizer parameters make the outputs independent and uniform
-(\Cref{thm:ph:kwise}); five-wise independence is what linear probing
-provably needs~\cite{pagh2009linear,patracscu2016kindependence}.  The
-bound, the independence of the digest from the evaluation schedule and the
-score are machine-checked in Lean~4 in the repository ($89$ theorems for
-ChainHash, $116$ for ChainHash-128), against whose executable reference the
-C headers are tested on $464$ and $625$ vectors (\Cref{sec:ph:proofs}).
-The twist answers a question that $k$-wise independence never asks: over
-$\F_{2^{64}}$ the $\F_2$-degree of $v\mapsto v^e$ is the number of ones in
-the binary expansion of $e$, so every polynomial of degree at most $6$ is at
-most quadratic in the bits of its input, with affine discrete derivatives,
-and the fixed-seed keysets of SMHasher3~\cite{smhasher3} (Zeroes, Sparse,
-Permutation, TwoBytes, Bitflip) are sensitive to exactly that structure.
-In the recurrence-based predecessor of the hash, which has the same
-finalizer, the untwisted degree-$5$ finalizer failed $22$ of SMHasher3's
-$200$ tests and the twisted one passed all $200$ (\Cref{sec:ph:twist}); the
-released function keeps the twist and passes the same $200$ tests on both
-hosts (\Cref{sec:experiments:smhasher}).  At $16$\,KB it runs at
-$74$\,GB/s on the M2 Pro, above every heuristic hash in the table and above
-UMASH, with a proof for exactly the key that was timed; at $512$ bytes its
-fixed per-message work (tail setup, lane fold, finalizer) is not amortised,
-and ChainHash-128 takes a slow path below one $4$\,KB region
-(\Cref{sec:ph:speed}).  The first version of this paper composed the
-injective recurrence itself with carry-less NH under the same name; that
-construction is the recurrence-based predecessor of \Cref{sec:ph:history}.
+The ChainHash rows are the released hash of \cite{chainhash} (\Cref{sec:ph}):
+carry-less NH blocks combined by Horner's rule in one constant key word, then
+the twist and the degree-$5$ finalizer of \Cref{lem:ph:chain}.  Horner replaces
+the injective recurrence because a constant multiplier makes lanes, SIMD width
+and chunking evaluation orders of one polynomial, whereas $b_t+y$ makes the
+chain serial; the price is the NH key, one word per block word.  Its bound
+$(p(L)+d(L))/2^{64}$, $d(L)\le32$, and its Lean proofs live in the repository.
 
 \paragraph{Key expansion.}
 One may ask whether the $O(B)$ key of the block level can be derived from a few

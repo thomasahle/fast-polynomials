@@ -41,12 +41,10 @@ hypothesis $\abs{\F}\ge 2n$ fails?
 
 \paragraph{Key expansion for carryless NH.}
 The block level of ChainHash~\cite{chainhash}, like every NH-style hash,
-uses one key word per message word of a block; its released key model
-derives the $32$ block-key words as the powers $s,s^2,\dots,s^{32}$ of one
-random word, at a proved cost of at most $32/2^{64}$ in the collision bound
-(the term $d(L)$ of \Cref{thm:ph:collision}).  Deriving those words instead
-from a few seed words
-by a $k$-wise independent polynomial is unsafe for a reduced NH, whose block
+uses one key word per message word of a block; its released key derives the
+$32$ block-key words as the powers of one random word, at a proved cost of
+at most $32/2^{64}$ in the collision bound.  Deriving those words instead
+from a few seed words by a $k$-wise independent polynomial is unsafe for a reduced NH, whose block
 sums are taken in $\F_{2^{64}}$: the collision condition is affine in the key
 words, hence linear in the seed words, and a difference on $k+1$ positions in
 the kernel of the Vandermonde system is key-independent

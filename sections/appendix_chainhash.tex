@@ -1,339 +1,45 @@
-% ---------------------------------------------------------------------------
-% ChainHash: the released hash of https://github.com/thomasahle/chainhash
-% (include/chainhash.h, include/chainhash128.h), which uses this paper's
-% carry-less block hashing, integer-add twist and three-multiplication
-% degree-5 finalizer.  The normative definition and the proofs are in the
-% repository (docs/SPEC.md, docs/SPEC-128.md, docs/THEOREM.md,
-% docs/THEOREM-128.md, lean/); this appendix states the definition and the
-% theorem in the paper's notation, proves the finalizer lemmas that the
-% released function inherits from the paper, and records the measurements.
-% Written to be \input under the paper's header.tex (uses \F, \Cref, the
-% amsthm environments theorem/lemma/definition/remark/corollary/proposition).
-% Labels are prefixed "ph:".  Paper labels referenced (all in sections/):
-%   sec:injective, def:injective:universal, tab:injective:adversarial,
-%   sec:experiments:smhasher                            (injective.tex, experiments.tex)
-%   thm:main, rem:char2, sec:main-theorem:kwise, eq:kwise:monic-poly
-%                                                        (main_theorem.tex)
-% Labels defined here and referenced elsewhere: sec:ph, sec:ph:twist,
-%   sec:ph:history, eq:ph:chain5, lem:ph:chain, def:ph:hash,
-%   thm:ph:collision, thm:ph:kwise, rem:ph:gaps.
-% 2026-09-19: rewritten for the released function.  The recurrence-based hash
-%   of the first version of this paper is summarised in sec:ph:history.
-% ---------------------------------------------------------------------------
+% ChainHash (https://github.com/thomasahle/chainhash): definition, bound and
+% Lean proofs live in the repository.  This appendix records what the released
+% function takes from the paper and proves the finalizer circuit (lem:ph:chain).
+% Labels referenced elsewhere: sec:ph, sec:ph:twist, eq:ph:chain5, lem:ph:chain.
 
 \section{ChainHash}
 \label{sec:ph}
 
-\textsc{ChainHash} is the $64$-bit keyed hash released as \cite{chainhash}
-(\texttt{include/chainhash.h}; the $128$-bit variant \textsc{ChainHash-128}
-is \texttt{include/chainhash128.h}).  It is built from three ingredients of
-this paper: carry-less NH block hashing \cite{lemire2015clhash}, the
-integer-add twist of \Cref{sec:ph:twist}, and the monic degree-$5$ finalizer
-evaluated by a three-multiplication circuit whose coefficient map is a
-bijection in characteristic~$2$ (\Cref{lem:ph:chain}), i.e.\ the $k=5$
-instance of the $k$-wise independent families of
-\Cref{sec:main-theorem:kwise}.  It does \emph{not} use the injective
-recurrence of \Cref{sec:injective}: its second level is Horner's rule in one
-constant key element, because a constant multiplier makes every lane count,
-SIMD width, lazy-reduction schedule and chunking of a stream an evaluation
-order of one polynomial in the block values, whereas the recurrence's
-message-dependent multiplier makes the chain serial (\Cref{sec:ph:history}).
-Every key word of the ideal key is drawn uniformly and used directly, and
-the released key expands eight uniform words by field powers alone
-(\eqref{eq:ph:geom}); there is no heuristic mixing step.  The definition below follows \texttt{docs/SPEC.md}
-of the repository, which is normative; the collision bound, the independence
-of the digest from the evaluation schedule and the strength score are proved
-in \texttt{docs/THEOREM.md} and machine-checked in Lean~4
-(\Cref{sec:ph:proofs}).
+\textsc{ChainHash}~\cite{chainhash} is a released $64$-bit keyed hash built
+from carry-less NH block hashing over $256$-byte
+blocks~\cite{lemire2015clhash} and two ingredients of this paper: the
+integer twist of \Cref{sec:ph:twist} and the degree-$5$ finalizer evaluated with three
+multiplications by the circuit \eqref{eq:ph:chain5} (\Cref{lem:ph:chain}).
+Its key is $64$ uniformly random bytes; the block values are combined by
+Horner's rule in one independent key word with the byte length as leading
+coefficient.  \textsc{ChainHash-128} is the same construction over
+$\mathrm{GF}(2^{128})$ with $128$ key bytes and $512$-byte blocks.  The
+repository proves (\texttt{docs/THEOREM.md}, \texttt{docs/THEOREM-128.md};
+machine-checked in Lean~4, $89$ and $116$ theorems) that two distinct
+messages of at most $8L$ bytes, fixed independently of the key, collide
+with probability at most $(p(L)+d(L))/2^{64}$, $p(L)$ the block count and
+$d(L)\le32$ the cost of deriving the block key from one random word; the
+score of \Cref{tab:injective:adversarial} is therefore $63$ bits ($127$ for
+the $128$-bit variant).  We do not reproduce the proof.  In SMHasher3's
+bulk benchmark it runs at $28.3$ bytes per reference cycle on an Intel Xeon
+8375C and $26.3$ bytes per cycle on an Apple M2 Pro ($14.4$ and $10.3$ for
+\textsc{ChainHash-128}; \texttt{results/} of the repository).
 
-\subsection{Definition}
-\label{sec:ph:def}
+\subsection{The finalizer}
 
-\paragraph{Field.}
-Let $\mathcal R=\F_2[X]$ and let $\mathcal R_{<d}$ denote the polynomials of
-degree $<d$, identified with $d$-bit strings (bit $i$ is the coefficient of
-$X^i$); addition is bitwise XOR.  The \emph{carry-less product} of
-$a,b\in\mathcal R_{<64}$ is their product $ab\in\mathcal R_{<128}$ (the
-\texttt{PMULL}/\texttt{pclmulqdq} instruction).  Let
-\[
-  \Pi(X)=X^{64}+X^4+X^3+X+1 ,
-\]
-which is irreducible over $\F_2$ \cite[\S4.3]{lemire2015clhash}%
-\footnote{Re-verified with Rabin's irreducibility test
-(\texttt{tools/bench/chainhash/sanity.py}) and certified in the Lean
-development of \cite{chainhash} (\texttt{modulus\_irreducible}).  The
-reduction constant $27=0b11011$ in the code is $\Pi-X^{64}$.}, and let
-$\F=\F_2[X]/(\Pi)\cong\mathrm{GF}(2^{64})$.  Every class in $\F$ has a unique
-representative in $\mathcal R_{<64}$, so $64$-bit words denote both elements
-of $\mathcal R_{<64}$ and elements of $\F$; multiplication in $\F$ is
-$a\cdot b=(ab)\bmod\Pi$, the carry-less product followed by the reduction
-$X^{64}=27$.  Only the twist reads a word as an integer.
-
-\paragraph{Message and comb layout.}
-A message $m$ is a byte string of length $\ell\ge0$, $\ell<2^{64}$; let
-$L=\lceil\ell/8\rceil$ and let $w_i$, $0\le i<L$, be its little-endian
-$64$-bit words, the last one zero-padded when $8\nmid\ell$; words with
-$i\ge L$ are \emph{absent}.  A word index decomposes uniquely as
-\[
-  i=128R+16C+8h+2j+e,\qquad 0\le C<8,\ h,e\in\{0,1\},\ 0\le j<4 ,
-\]
-and every present first-half word ($h=0$, $i<L$) defines the \emph{pair}
-$(w_i,w_{i+8})$, whose block index is $t=4R+j+1$ and whose pair slot is
-$\pi=2C+e\in\{0,\dots,15\}$: each $1$\,KB region holds four interleaved
-logical blocks of $32$ words ($256$ bytes), gathered from eight $128$-byte
-chunks, and a pair is the same lane of two vector loads $64$ bytes apart.
-For $\ell=1024Q+r$, $0\le r<1024$, the \emph{block count} is
-\begin{equation}\label{eq:ph:blocks}
-  p(\ell)=
-  \begin{cases}
-    1 & \ell=0,\\
-    4Q & \ell>0,\ r=0,\\
-    4Q+\min\{4,\ 1+\lfloor(r-1)/16\rfloor\} & r>0,
-  \end{cases}
-\end{equation}
-and $p(L)$ abbreviates $p(8L)=4\lfloor(L-1)/128\rfloor+\min\{4,\lceil u/2\rceil\}$
-with $u=1+((L-1)\bmod128)$ for $L\ge1$.
-
-\paragraph{Key.}
-The function is defined on $39$ field elements
-$\kappa_0,\dots,\kappa_{31}$ (the block key), $y$ (the Horner key),
-$c=(c_0,\dots,c_4)$ (the finalizer parameters) and $\tau$ (the twist word).
-Two key models are considered.  In the \emph{ideal key} all $39$ are
-independent and uniform on $\F$.  In the \emph{released key}, the only model
-the shipped constructor \texttt{chainhash\_key\_from\_bytes} exposes, the key
-is $64$ uniformly random bytes read as eight words $s,y,c_0,\dots,c_4,\tau$,
-and the block key is the geometric expansion
-\begin{equation}\label{eq:ph:geom}
-  \kappa_m=s^{m+1}\in\F,\qquad m=0,\dots,31 .
-\end{equation}
-Zero values, including $s=0$ and $y=0$, are valid; no inverse is ever taken.
-The resident key of the implementation caches $\kappa$ in load order, the
-powers $y^i$ and $27y^i$ for $i\le8$, $c$ and $\tau$: $56$ words derived from
-the $8$ random ones.
-
-\paragraph{Level 1: CLNH.}
-For each block $t$, the block value is the reduced XOR of the keyed
-carry-less products of its present pairs,
-\begin{equation}\label{eq:ph:clnh}
-  b_t=\Bigl(\sum_{\substack{i<L:\ h(i)=0\\ t(i)=t}}
-      (w_i+\kappa_{2\pi(i)})\,(w_{i+8}+\kappa_{2\pi(i)+1})\Bigr)\bmod\Pi\ \in\F ,
-\end{equation}
-a pair whose first word is absent contributing nothing (keys included) and a
-pair whose partner is absent contributing with $w_{i+8}=0$.  For a full
-block this is \cite[eq.~(7)]{lemire2015clhash} up to the fixed pairing.
-
-\paragraph{Level 2: Horner in $y$ with the length leading.}
-With $P_0=\ell$ (the byte length read as a field element) and
-\begin{equation}\label{eq:ph:rec}
-  P_t=y\,P_{t-1}+b_t\quad(1\le t\le p),\qquad
-  V(m)=P_p=\ell\,y^{p}+\sum_{t=1}^{p}b_t\,y^{p-t}\in\F ,
-\end{equation}
-where $p=p(\ell)$.  Because the multiplier is the same constant in every
-step, $k$ round-robin lanes each multiplying by $y^k$, a lazily reduced
-$128$-bit state, any SIMD width and any chunking or parallel join of a stream
-compute the same $V(m)$ (\texttt{evaluation\_independence} in
-\Cref{sec:ph:proofs}).
-
-\paragraph{Level 3: twist and finalizer.}
 For $c\in\F^5$ let $f_c\in\F[X]$ be the polynomial computed by the circuit
 \begin{equation}\label{eq:ph:chain5}
   G_1=X\cdot X,\qquad
   G_2=(G_1+c_0)(X+G_1+c_1),\qquad
   f_c=(X+c_2)(G_2+c_3)+c_4 ,
 \end{equation}
-evaluated exactly as written: three multiplications, $\lfloor5/2\rfloor+1$
-as in \Cref{thm:main}.  It is monic of degree $5$ (\Cref{lem:ph:chain}).
-The finalizer is applied not to $V(m)$ itself but to its \emph{integer-add
-twist} $V(m)\boxplus\tau$, where $v\boxplus\tau$ denotes the addition modulo
-$2^{64}$ of the words $v,\tau$ read as integers (bit $i$ = coefficient of
-$X^i$ = binary digit $2^i$), carries and all.  \Cref{sec:ph:twist} explains
-why the twist is there; the proofs see it only through \Cref{lem:ph:twist}.
-
-\begin{definition}[\textsc{ChainHash}]\label{def:ph:hash}
-$H_{\kappa,y,c,\tau}(m)=f_c\bigl(V(m)\boxplus\tau\bigr)\in\F$, serialised
-low byte first.  \textsc{ChainHash-128} is the same construction over
-$\mathrm{GF}(2^{128})=\F_2[X]/(X^{128}+X^7+X^2+X+1)$ (the GCM polynomial)
-with $16$-byte words, eight interleaved $512$-byte blocks of $32$ words per
-$4$\,KB region, a $128$-byte released key and the same twist and circuit
-(\texttt{docs/SPEC-128.md}).
-\end{definition}
-
-\subsection{Collision bound}
-\label{sec:ph:statement}
-
-\begin{theorem}[Collision bound; \cite{chainhash}, \texttt{docs/THEOREM.md}]\label{thm:ph:collision}
-Let $1\le L\le2^{61}-1$ and let $m\ne m'$ be byte strings of at most $8L$
-bytes each, fixed independently of the key.  Under the ideal key,
-\[
-  \Pr\bigl[H(m)=H(m')\bigr]\le\frac{p(L)+1}{2^{64}} ,
-\]
-and under the released key of $64$ uniformly random bytes,
-\[
-  \Pr\bigl[H(m)=H(m')\bigr]\le\frac{p(L)+d(L)}{2^{64}} ,
-\]
-where, with $M=\min\{L,128\}$, $C=\lfloor(M-1)/16\rfloor$ and
-$r=1+((M-1)\bmod16)$,
-\[
-  d(L)=
-  \begin{cases}
-    1 & M=1,\\
-    2 & 2\le M\le8,\\
-    4 & 9\le M\le16,\\
-    4C+2 & M\ge17,\ r=1,\\
-    4C+4 & M\ge17,\ r\ge2,
-  \end{cases}
-\]
-so that $d(L)\le32$.  In the terminology of \Cref{def:injective:universal},
-\textup{\textsc{ChainHash}} is $\varepsilon(L)$-almost universal on messages of at
-most $8L$ bytes with $\varepsilon(L)=(p(L)+d(L))/2^{64}$, and its score
-$\min_{L\ge1}\log_2(L/\varepsilon(L))$ (the \emph{bits} column of
-\Cref{tab:injective:adversarial}) is $63$, attained at $L=1$.
-For \textup{\textsc{ChainHash-128}} the bounds are $(p_B(L)+1)/2^{128}$ and
-$(p_B(L)+d_B(L))/2^{128}$, where $p_B(\ell)=8Q+\min\{8,\lceil r/16\rceil\}$
-for $\ell=4096Q+r>0$ ($p_B(0)=1$), $d_B(L)=1$ for $L\le16$ and
-$d_B(L)=\min\{32,2\lceil L/32\rceil\}$ otherwise; the score is $127$.
-\end{theorem}
-
-The event is equality of all output bits; empty messages, partial final
-words and unequal lengths are included.  Both $p$ and $d$ are nondecreasing
-in $L$, so the bound for ``at most $8L$ bytes'' is the bound at the larger
-length limit: $2/2^{64}$ for eight-byte messages, $36/2^{64}$ for messages
-of up to $1$\,KB, $4128/2^{64}\approx2^{-52}$ for messages of up to $1$\,MB.
-The proof separates the levels; we state the level-1 lemma, which is the
-one ingredient the paper does not otherwise contain, and sketch the rest
-(\texttt{docs/THEOREM.md} has the full argument).
-
-\begin{lemma}[Level 1]\label{lem:ph:clnh}
-Fix a block $t$ and two messages of the same byte length whose words in
-block $t$ differ.
-\begin{enumerate}[label=(\roman*)]
-\item Under the ideal key, $\Pr_\kappa[b_t=b'_t]\le2^{-64}$.
-\item Under the released key \eqref{eq:ph:geom},
-      $\Pr_s[b_t=b'_t]\le d(L)/2^{64}$ for messages of at most $8L$ bytes.
-\end{enumerate}
-\end{lemma}
-\begin{proof}
-Equal lengths give the same presence pattern, so in $b_t+b'_t$ the
-key-only products $\kappa_{2\pi}\kappa_{2\pi+1}$ cancel (characteristic $2$)
-and, for a pair slot $\pi$ in which the messages differ,
-\[
-  b_t+b'_t=(w_i+w'_i)\,\kappa_{2\pi+1}+(w_{i+8}+w'_{i+8})\,\kappa_{2\pi}
-           +\bigl(w_iw_{i+8}+w'_iw'_{i+8}\bigr)+T
-\]
-in $\F$, with $T$ collecting the other slots.  (i) Suppose
-$\delta=w_i+w'_i\ne0$ (else exchange the roles of the two key words).
-Conditioned on every key word except $\kappa_{2\pi+1}$ the event is
-$\delta\,\kappa_{2\pi+1}=C'$ for a constant $C'$, which exactly one value of
-the uniform $\kappa_{2\pi+1}$ satisfies, since $\F$ is a field.  The
-argument is that of \cite[Lemma~5]{lemire2015clhash}; reduction modulo $\Pi$
-is a ring homomorphism, so it applies to the reduced value.
-(ii) With $\kappa_m=s^{m+1}$ the difference is a polynomial in $s$: a
-changed first word contributes the exponent $2\pi+2$ and a changed partner
-the exponent $2\pi+1$, and these positions map bijectively onto the
-exponents $1,\dots,32$ within a block, so the coefficients cannot cancel and
-the difference is a nonzero polynomial of degree at most $32$.  Its root
-count is bounded by $d(L)$: in the first eight words only first halves are
-present, the difference has the form $as^2+bs^4$, and since squaring is a
-bijection of $\F$ this has at most one root for $L=1$ and at most two for
-$2\le L\le8$ (substitute $z=s^2$); every further chunk raises the largest
-exponent by four, which the piecewise formula tracks; the case analysis is
-carried out in \texttt{docs/THEOREM.md} and in the Lean proof
-(\Cref{sec:ph:proofs}).
-\end{proof}
-
-\begin{proof}[Proof sketch of \Cref{thm:ph:collision}]
-\emph{Equal lengths.}  Choose a block in which the messages differ.
-Conditioned on any level-1 key for which $b_t\ne b'_t$, the difference
-$V(m)+V(m')=\sum_t(b_t+b'_t)\,y^{p-t}$ is a nonzero polynomial in the
-still-uniform $y$ of degree at most $p-1$, so
-$\Pr[V(m)=V(m')]\le(d+p-1)/2^{64}$ by \Cref{lem:ph:clnh} and a union bound
-(with $d=1$ under the ideal key).
-\emph{Unequal lengths.}  With equal block counts the coefficient of $y^p$ in
-the difference is $\ell+\ell'\ne0$; with different block counts it is the
-byte length of the message with more blocks, nonzero because more than one
-block implies a nonempty message.  The degree is at most $\max\{p,p'\}$, and
-no level-1 key is exceptional: $\Pr[V(m)=V(m')]\le\max\{p,p'\}/2^{64}$.
-\emph{Twist and finalizer.}  For fixed $\tau$, $v\mapsto v\boxplus\tau$ is a
-bijection (\Cref{cor:ph:twist}), and on two distinct inputs the finalizer
-collides with probability exactly $2^{-64}$ over $c$ (\Cref{lem:ph:twist}).
-With $\alpha=\Pr[V(m)=V(m')]$,
-$\Pr[H(m)=H(m')]=\alpha+(1-\alpha)2^{-64}\le\alpha+2^{-64}$, which gives
-the numerators $d+p$ and $\max\{p,p'\}+1$; both fit $p(L)+d(L)$ because $p$
-and $d$ are nondecreasing and $d\ge1$.
-\emph{Score.}  At $L=1$ the numerator is $2$, so
-$\log_2(L/\varepsilon)=63$; for every $L>1$, $p(L)+d(L)<2L$.
-\end{proof}
-
-\begin{theorem}[$5$-wise independence up to pre-final collisions]\label{thm:ph:kwise}
-Fix $t\le5$ pairwise distinct messages $m_1,\dots,m_t$ of at most $8L$ bytes
-and let $\mathcal D$ be the event, determined by $(\kappa,y)$, that
-$V(m_1),\dots,V(m_t)$ are pairwise distinct.  Then
-$\Pr[\neg\mathcal D]\le\binom t2\,(p(L)+d(L)-1)/2^{64}$ (with $d=1$ under
-the ideal key), and conditioned on any $(\kappa,y)\in\mathcal D$ and any
-$\tau$ the vector $(H(m_1),\dots,H(m_t))$ is uniform on $\F^t$.  Consequently
-$\bigl|\Pr[(H(m_1),\dots,H(m_t))\in T]-|T|/2^{64t}\bigr|\le\binom t2(p(L)+d(L)-1)/2^{64}$
-for every $T\subseteq\F^t$.
-\end{theorem}
-\begin{proof}
-The first claim is the pre-final bound of the proof above, summed over the
-$\binom t2$ pairs.  On $\mathcal D$ the points $V(m_j)\boxplus\tau$ are
-pairwise distinct and $c$ is independent of $(\kappa,y,\tau)$, so
-\Cref{lem:ph:twist}(ii) applies.  The last claim follows as in the proof of
-\Cref{lem:ph:finalizer}: both $\Pr[\neg\mathcal D]\,|T|/2^{64t}$ and
-$\Pr[\neg\mathcal D\wedge\cdot\in T]$ lie in $[0,\Pr[\neg\mathcal D]]$.
-\end{proof}
-
-This is conditional, not unconditional, five-wise independence of message
-hashes; the conditioning event fails with the stated probability.
-
-\begin{remark}[Assumptions]\label{rem:ph:gaps}
-\Cref{thm:ph:collision,thm:ph:kwise} are about the family indexed by the
-ideal key or by $64$ uniformly random bytes; the convenience constructor
-\texttt{chainhash\_key\_from\_seed}, which expands a $64$-bit seed with
-SplitMix64 into the $64$ key bytes (the key used by SMHasher3 in
-\Cref{sec:experiments:smhasher}), is a $2^{64}$-member subfamily that the
-theorems do not cover.  The probability is over the key alone: the messages
-are fixed without seeing the key or any hash value, so the guarantee is not
-adaptive and the function is not a MAC.  The event is equality of all $64$
-output bits; truncated outputs and bucket indices need their own analysis.
-The theorems are about the function of \Cref{def:ph:hash}; that the C
-headers compute it is tested, not proved (\Cref{sec:ph:proofs}).
-\end{remark}
-
-\subsection{Where it is proved}
-\label{sec:ph:proofs}
-
-The written proofs are \texttt{docs/THEOREM.md} and
-\texttt{docs/THEOREM-128.md} of \cite{chainhash}.  The Lean~4 development
-\texttt{lean/} of the repository formalises the function, its comb index
-maps and their injectivity on bytes, the reduced CLNH difference lemma, the
-characteristic-$2$ Frobenius root bound behind $d(L)$, the Horner leading
-coefficients, the key encoding bijections and the envelope arithmetic, with
-no assumed probabilistic stage bound.  Its user-facing endpoints, in the
-namespaces \texttt{ProvenHashes.ChainHash} ($89$ theorems) and
-\texttt{ProvenHashes.ChainHash128} ($116$ theorems, including a Rabin
-certificate of the irreducibility of the GCM polynomial), are
-\texttt{collision\_bound} (the exact collision probability over the
-$2^{512}$, respectively $2^{1024}$, keys of \Cref{thm:ph:collision} as a
-ratio of event size to key-space size), \texttt{evaluation\_independence}
-(for every positive stride the round-robin lane schedule and the lazily
-reduced evaluation equal the serial Horner definition, for every key
-including $y=0$) and \texttt{score\_minimum} ($63$, respectively $127$, is
-the least value of $\log_2(L/\varepsilon(L))$ over all $L\ge1$).  Every
-theorem depends only on the standard axioms \texttt{propext},
-\texttt{Classical.choice} and \texttt{Quot.sound}.  The shipped headers are
-compared with a separately executable Lean reference on $464$
-(\textsc{ChainHash}) and $625$ (\textsc{ChainHash-128}) vectors across both
-key forms, every available back end, strides $1$--$8$ and eager or lazy
-state; this is evidence that the C code computes the formalised function,
-not a refinement proof of C, the compiler or the SIMD paths.
-
-\subsection{The finalizer}
-\label{sec:ph:finalizer}
-
-\Cref{thm:main} does not cover characteristic $2$ (\Cref{rem:char2}), so the
-bijectivity of the circuit \eqref{eq:ph:chain5} is proved directly, by an
-explicit decoder.  Throughout, $\F$ is a field of characteristic $2$.
+evaluated as written: three multiplications, $\lfloor5/2\rfloor+1$ as in
+\Cref{thm:main}, which does not cover characteristic~$2$ (\Cref{rem:char2}),
+so bijectivity is proved by an explicit decoder; sampling $c$ uniformly is
+then equivalent to sampling the Wegman--Carter key of
+\eqref{eq:kwise:monic-poly} (\Cref{sec:main-theorem:kwise}).  Throughout,
+$\F$ is a field of characteristic $2$.
 
 \begin{lemma}[The degree-$5$ circuit is a bijective parametrisation]\label{lem:ph:chain}
 Let $\F$ have characteristic $2$ and write $f_c(X)=\sum_{i\le5}e_iX^i$ for the
@@ -414,411 +120,34 @@ $\varphi_5$ is a bijection over every field of characteristic $2$, and a
 bijection of $\F^5$ maps the uniform distribution to itself.
 \end{proof}
 
-\begin{remark}[Sanity checks, and the relation to \Cref{thm:main}]\label{rem:ph:thm-main}
-The decoder \eqref{eq:ph:chain5-decoder} \emph{is} the proof; the following
-checks only guard against transcription errors.  The expansion
-\eqref{eq:ph:chain5-coeffs}, the coordinate change
-\eqref{eq:ph:chain5-q}--\eqref{eq:ph:chain5-cq}, the row structure
-\eqref{eq:ph:chain5-rows} (unit pivots, no later coordinate in any row) and
-both compositions decoder$\circ$rows and rows$\circ$decoder were verified
-symbolically (the expansion over $\F_2[c_0,\dots,c_4][X]$, the compositions over $\F_2[q_0,\dots,q_4]$ and $\F_2[e_0,\dots,e_4]$; \texttt{char2/verify\_n5.py}, which runs \texttt{tools/bench/chainhash/verify5.py});
-an exhaustive run of the same decoder
-(\texttt{tools/bench/chainhash/\allowbreak exh5.c}) over $\mathrm{GF}(2)$,
-$\mathrm{GF}(4)$, $\mathrm{GF}(8)$, $\mathrm{GF}(16)$ and $\mathrm{GF}(32)$,
-i.e.\ over all $2^{5k}$ parameter vectors for $k\le5$ ($32^5=33{,}554{,}432$
-for $k=5$), found no decoding failure, no two parameter vectors with the same
-coefficient vector, and no point at which the gate-by-gate circuit and
-Horner's rule on \eqref{eq:ph:chain5-coeffs} disagree; and the Lean
-development of \cite{chainhash} proves the bijection over its field.
-\Cref{thm:main} asserts rational preprocessing (a rational right inverse on a dense set of coefficient vectors) for characteristic $0$ or
-$p>n$, which does \emph{not} cover $\F=\mathrm{GF}(2^{64})$ (\Cref{rem:char2});
-the circuit \eqref{eq:ph:chain5} reaches the same count
-$\lfloor5/2\rfloor+1=3$ with a decoder whose pivots are all units, so the
-statement holds over every field of characteristic $2$ and not only over the
-perfect ones.  The point of \Cref{sec:main-theorem:kwise} is that sampling
-the circuit parameters $c$ uniformly is then equivalent to sampling the
-standard Wegman--Carter key of \eqref{eq:kwise:monic-poly}, the coefficient vector (written $c$ there and $e=\varphi_5(c)$ here).
-\end{remark}
-
-\begin{lemma}[Finalizer]\label{lem:ph:finalizer}
-Let $c$ be uniform on $\F^5$, $\F=\mathrm{GF}(2^{64})$.
-\begin{enumerate}[label=(\roman*)]
-\item For fixed $v\ne v'\in\F$: $\Pr_c[f_c(v)=f_c(v')]=2^{-64}$ exactly.
-\item For fixed pairwise distinct $v_1,\dots,v_t\in\F$ with $t\le5$, the vector
-      $(f_c(v_1),\dots,f_c(v_t))$ is uniform on $\F^t$.
-\end{enumerate}
-\end{lemma}
-\begin{proof}
-By \Cref{lem:ph:chain}, $e=\varphi_5(c)$ is uniform on $\F^5$ and
-$f_c(X)=X^5+\sum_{i<5}e_iX^i$.
-(i) $f_c(v)-f_c(v')=(v-v')\,e_1+\bigl[(v^5-v'^5)+\sum_{i\ne1}e_i(v^i-v'^i)\bigr]$.
-Conditioned on $(e_i)_{i\ne1}$ the bracket is a constant and $e_1\mapsto(v-v')e_1+\text{const}$
-is a bijection of $\F$ ($v-v'\ne0$), so exactly one value of the uniform $e_1$
-gives $0$: conditional probability $2^{-64}$, hence unconditional $2^{-64}$.
-(ii) $(f_c(v_j))_{j\le t}=(v_j^5)_j+Me$ where $M=(v_j^i)_{j\le t,\,i<5}\in\F^{t\times5}$.
-The $t\times t$ minor with columns $i=0,\dots,t-1$ is a Vandermonde matrix in
-distinct points, hence invertible, so $M$ has rank $t$ and $e\mapsto Me$ is
-surjective with all fibres of equal size $|\F|^{5-t}$; the image of the uniform
-$e$ is uniform on $\F^t$, and adding the constant vector preserves uniformity.
-\end{proof}
-
-\paragraph{The twist.}
-\Cref{def:ph:hash} feeds the finalizer with $V(m)\boxplus\tau$ rather
-than with $V(m)$.  The proofs above use the finalizer only through the
-following lemma, which holds for every bijection of its input.
-
-\begin{lemma}[Bijections of the finalizer input are free]\label{lem:ph:twist}
-Let $\psi:\F\to\F$ be a bijection and let $c$ be uniform on $\F^5$,
-$\F=\mathrm{GF}(2^{64})$.
-\begin{enumerate}[label=(\roman*)]
-\item For fixed $v\ne v'\in\F$: $\Pr_c[f_c(\psi(v))=f_c(\psi(v'))]=2^{-64}$ exactly.
-\item For fixed pairwise distinct $v_1,\dots,v_t\in\F$ with $t\le5$, the
-      vector $\bigl(f_c(\psi(v_j))\bigr)_{j\le t}$ is uniform on $\F^t$.
-\end{enumerate}
-The same holds for a keyed family $\psi_\tau$ when the key $\tau$ is
-independent of $c$, conditionally on every value of $\tau$.
-\end{lemma}
-\begin{proof}
-Distinct points have distinct images under a bijection, so
-$\psi(v)\ne\psi(v')$ and $\psi(v_1),\dots,\psi(v_t)$ are pairwise distinct,
-and (i), (ii) are \Cref{lem:ph:finalizer}(i), (ii) at these points.  For a
-keyed $\psi_\tau$ condition on $\tau$: $c$ is still uniform on $\F^5$.
-\end{proof}
-
-\begin{corollary}\label{cor:ph:twist}
-For every $\tau\in\F$ the map $\psi_\tau(v)=v\boxplus\tau$ is a bijection of
-$\F$, with inverse $v\mapsto v\boxminus\tau$ (subtraction modulo $2^{64}$),
-so \Cref{lem:ph:twist} applies to the finalizer stage
-$v\mapsto f_c(v\boxplus\tau)$ of \Cref{def:ph:hash}, $\tau$ being independent
-of $c$.
-\end{corollary}
-
-\subsection{The input twist}
+\subsection{The integer twist}
 \label{sec:ph:twist}
 
-\Cref{def:ph:hash} applies the finalizer not to the level-2 value $V(m)$
-but to its \emph{integer-add twist} by one further key word $\tau\in\F$,
-uniform and independent of $(\kappa,y,c)$,
-\begin{equation}\label{eq:ph:twist-def}
-  H_{\kappa,y,c,\tau}(m)=f_c\bigl(V(m)\boxplus\tau\bigr) .
-\end{equation}
-This subsection explains why the twist is there, recalls that it costs
-nothing in \Cref{thm:ph:collision,thm:ph:kwise}, and states precisely what
-it changes.
+The finalizer is applied to $v\boxplus\tau$, the Horner value $v$ added
+modulo $2^{64}$ to a key word $\tau$ read as an integer.  This bijection
+changes nothing in the collision bound but removes a structure that
+$k$-wise independence never sees.  Identify $\mathrm{GF}(2^k)$ with $\F_2^k$
+and call the largest degree of the $k$ output-bit polynomials of a map its
+\emph{$\F_2$-degree}.
 
-Throughout, $\F=\mathrm{GF}(2^{64})$ is identified with $\F_2^{64}$.  Every
-map $F:\F\to\F$ has an \emph{algebraic normal form}: each of its $64$ output
-bits is a unique polynomial in the $64$ input bits $v_0,\dots,v_{63}$ of
-degree $\le1$ in each variable, and the \emph{$\F_2$-degree} $\deg_{\F_2}F$ is
-the largest degree of these $64$ polynomials.  $F$ is $\F_2$-affine iff
-$\deg_{\F_2}F\le1$; the field operations $v\mapsto v+a$, $v\mapsto av$ and the
-Frobenius $v\mapsto v^2$ are $\F_2$-linear or affine, and a product of two
-maps of $\F_2$-degrees $d,d'$ has $\F_2$-degree at most $d+d'$ (each output bit
-of a field product is a bilinear form in the bits of the factors).
-
-\paragraph{Why degree $5$.}
-The finalizer's degree does not enter the collision bound; it buys the
-$k$-wise independence of \Cref{thm:ph:kwise}.  Five is a principled stop:
-$5$-wise independence is what linear probing provably needs.  Pagh, Pagh and
-Ru\v{z}i\'c \cite{pagh2009linear} show that $5$-wise independent hashing
-gives linear probing expected constant time per operation, and
-P\u{a}tra\c{s}cu and Thorup \cite{patracscu2016kindependence} show that
-$4$-wise independence does not suffice: there are $4$-wise independent
-families under which linear probing takes expected $\Omega(\log n)$ time on
-some inputs.  The step from degree $5$ to degree $7$ costs one field
-multiplication per message, i.e.\ one quarter of the finalizer, with no
-change to the theorems of this appendix except \Cref{lem:ph:chain}, whose degree-$7$ form has two Frobenius-root pivots and therefore needs a perfect field.
-
-\paragraph{Why not degree $5$ alone: the Frobenius observation.}
-The reason an earlier design used degree $7$ is not $k$-wise independence
-but a different kind of structure, which the following observation makes
-precise.  For $e\ge0$ let $\mathrm{wt}(e)$ be the number of ones in the
-binary expansion of $e$.
-
-\begin{lemma}[$\F_2$-degree of polynomials over $\mathrm{GF}(2^k)$]\label{lem:ph:popcount}
-Over $\F=\mathrm{GF}(2^k)$ the map $v\mapsto v^e$ has $\F_2$-degree at most
-$\mathrm{wt}(e)$.  Hence every $f\in\F[X]$ of degree $\le6$ has $\F_2$-degree at most
-$2$, and all its discrete derivatives $D_af(v)=f(v+a)+f(v)$ are $\F_2$-affine
-in $v$.
+\begin{lemma}\label{lem:ph:popcount}
+Over $\mathrm{GF}(2^k)$ the map $v\mapsto v^e$ has $\F_2$-degree at most the
+number of ones in the binary expansion of $e$; hence every polynomial of
+degree at most $6$ has $\F_2$-degree at most $2$, with $\F_2$-affine
+discrete derivatives $f(v+a)+f(v)$.
 \end{lemma}
 \begin{proof}
-$v^e=\prod_{i:\,e_i=1}v^{2^i}$ is a product of $\mathrm{wt}(e)$ Frobenius powers,
-each $\F_2$-linear in $v$, so each of its output bits is a polynomial of
-degree $\le\mathrm{wt}(e)$ in the bits of $v$; multiplication by the coefficients
-and addition are $\F_2$-linear, and $\mathrm{wt}(e)\le2$ for every $e\le6$ (the first
-exponent of weight $3$ is $7$).  A derivative of a degree-$\le2$ map has
-degree $\le1$.
+$v^e=\prod_{i:\,e_i=1}v^{2^i}$ is a product of Frobenius powers, each
+$\F_2$-linear in $v$, and each bit of a product is bilinear in the bits of
+the factors; every $e\le6$ has weight at most $2$ (the first exponent of
+weight $3$ is $7$), and a derivative lowers the degree by one.
 \end{proof}
 
-(The $\F_2$-degree of $v\mapsto v^e$ is in fact exactly $\mathrm{wt}(e)$ for
-$0\le e<2^k$; only the upper bound is used.)  So the degree-$3$ and
-degree-$5$ circuits, whatever their parameters, are quadratic maps of the
-$64$ bits of $v$, and $X^7=X^4X^2X$ is the first odd-degree monomial that is
-cubic.
-
-\paragraph{What the tests see.}
-This structure is invisible to $k$-wise independence---a random monic
-polynomial of degree $5$ is exactly $5$-wise independent, quadratic or
-not---but SMHasher3's fixed-seed keysets are built to expose it: Zeroes
-(all-zero messages of consecutive lengths), Sparse (messages of up to $1280$ bytes with few
-set bits), Permutation (concatenations of up to $23$ words from fixed sets of $2$, $8$ or $15$ words), TwoBytes (all $2$--$20$-byte messages with one or two nonzero
-bytes), Bitflip (a message and its single-bit flips) and SeedZeroes (zero
-messages under seeds with at most two set bits) all consist of messages
-that differ from one another in few bit positions of one block.  For a fixed
-key and a fixed length within one block, $V(m)=\ell y+b_1$, and each summand
-$(w_i+\kappa_{2\pi})(w_{i+8}+\kappa_{2\pi+1})$ of \eqref{eq:ph:clnh} is
-$\F_2$-biaffine in the two message words: $V$ is an $\F_2$-quadratic
-function of the message bits, and $\F_2$-affine on any keyset that varies
-only one word of each pair (one or two bytes inside a word).  Composed with
-an $\F_2$-quadratic finalizer, the hash restricted to such a keyset is an
-$\F_2$-quadratic (in general, a degree-$\le4$) function of a handful of
-Boolean variables---all its second derivatives
-$h(m)+h(m+a)+h(m+b)+h(m+a+b)$ are constant over the keyset---and the
-distribution tests, which histogram $8$--$22$-bit windows of the output over
-the keyset, detect this reliably at the keyset sizes used (the worst bias
-reported for the untwisted degree-$5$ hash was $195.9\times$ the expected
-value on a $16$-bit window of the Permutation keyset).  We offer this as the
-explanation of the pattern of failures, not as a theorem about the tests.
-
-\paragraph{Measurements.}
-The experiment was run on the recurrence-based predecessor of the hash
-(\Cref{sec:ph:history}), which has the same finalizer and twist: full
-SMHasher3 suite ($200$ tests), $256$-byte configuration, M2~Pro
-(\texttt{tools/bench/chainhash/twist\_results.md}):
-\begin{center}
-\begin{tabular}{llr}
-finalizer & twist & tests passed \\\hline
-degree $7$ (4 mult.) & none & $200/200$ \\
-degree $5$ (3 mult.) & none & $178/200$ \\
-degree $5$ (3 mult.) & input, $v\boxplus \tau$ & $200/200$ \\
-degree $5$ (3 mult.) & input and output & $200/200$ \\
-degree $3$ (2 mult.) & input, $v\boxplus \tau$ & $183/200$ \\
-degree $3$ (2 mult.) & input and output & $183/200$ \\
-\end{tabular}
-\end{center}
-The untwisted degree-$5$ hash fails $22$ tests, all in the keysets Zeroes,
-Sparse, Permutation, TwoBytes and Bitflip; the twisted degree-$3$ hash fails
-$17$, in Zeroes, Permutation and SeedZeroes.  An output twist
-$h\boxplus\tau_{\mathrm{out}}$ adds nothing and was dropped.  The twist
-costs one integer addition, below the timing noise, and the released
-function keeps it: with the same finalizer and twist it passes the same
-$200$ tests on both hosts (\Cref{sec:experiments:smhasher}).  The
-$\F_2$-degree bound of \Cref{lem:ph:popcount} applies to degree $3$ exactly as to degree $5$
-(and \texttt{anf\_check.py} measures the same degree for both), so the
-$\F_2$-degree does not separate the two; what provably separates them is
-$3$-wise versus $5$-wise independence.  We do not claim to know which
-property the failing tests measure.
-
-\paragraph{The twist is free.}
-Instead of over-provisioning the degree, \textsc{ChainHash} inserts a fixed
-bijection between the Horner level and the finalizer.  \Cref{lem:ph:twist} and
-\Cref{cor:ph:twist} say that this costs nothing: the proofs of
-\Cref{thm:ph:collision,thm:ph:kwise} use the finalizer only through
-\Cref{lem:ph:twist}, applied to the level-2 values with
-$(\kappa,y,\tau)$ fixed, and they hold verbatim, with the same bounds,
-for every bijection in place of $\psi_\tau$---including the identity, i.e.\
-the untwisted hash.  The twist changes neither the collision bound, nor the
-$5$-wise independence, nor the key size beyond one word.
-
-\paragraph{What the twist changes.}
-The XOR of a constant is $\F_2$-affine and would change nothing; integer
-addition is not, because of its carry chain.
-
-\begin{proposition}[Algebraic normal form of $v\boxplus \tau$]\label{prop:ph:twist-bits}
-Write $s=v\boxplus \tau$ with bits $s_i$, and let $\gamma_i\in\F_2$ be the carry
-into position $i$ ($\gamma_0=0$).  Over $\F_2$,
-\begin{equation}\label{eq:ph:carry}
-  s_i=v_i+\tau_i+\gamma_i,\qquad
-  \gamma_{i+1}=v_i\tau_i+(v_i+\tau_i)\,\gamma_i,\qquad
-  \gamma_i=\sum_{j<i}v_j\tau_j\prod_{l=j+1}^{i-1}(v_l+\tau_l),
-\end{equation}
-so that, for a fixed $\tau$,
-\[
-  s_0=v_0+\tau_0,\qquad
-  s_1=v_1+\tau_1+\tau_0v_0,\qquad
-  s_2=v_2+\tau_2+\tau_1v_1+\tau_0\tau_1v_0+\tau_0v_0v_1 .
-\]
-If $\tau\ne0$ has lowest set bit $j_0$, then $\deg_{\F_2}s_i=\max(1,\,i-j_0)$
-as a function of $v$.  In particular $\psi_\tau$ is $\F_2$-affine iff $\tau=0$ or
-$j_0\ge62$, and for odd $\tau$ the top bit $s_{63}$ has $\F_2$-degree $63$.
-\end{proposition}
-\begin{proof}
-The recursion is the full adder: the sum bit is the XOR of the three inputs
-and the carry out is their majority,
-$v_i\tau_i+v_i\gamma_i+\tau_i\gamma_i=v_i\tau_i+(v_i+\tau_i)\gamma_i$.  Unrolling it
-gives the sum in \eqref{eq:ph:carry}: $\gamma_i=1$ iff some position $j<i$
-generates a carry ($v_j=\tau_j=1$) and every position strictly between $j$ and
-$i$ propagates it ($v_l+\tau_l=1$); these events are disjoint for different
-$j$ (generation at $j$ means $v_j+\tau_j=0$, so $j$ does not propagate a carry
-from below), and a disjoint OR is a sum over $\F_2$.  The three displayed
-bits are the cases $i\le2$.  For the degree, fix $\tau$ with lowest set bit
-$j_0$: the summands with $j<j_0$ vanish, the summand $j=j_0$ is
-$v_{j_0}\prod_{l=j_0+1}^{i-1}(v_l+\tau_l)$, which contains the monomial
-$v_{j_0}v_{j_0+1}\cdots v_{i-1}$ of degree $i-j_0$, and no summand with
-$j>j_0$ involves $v_{j_0}$, so this monomial survives in $\gamma_i$; every
-monomial of $\gamma_i$ has degree $\le i-j_0$.  Hence
-$\deg\gamma_i=i-j_0$ for $i>j_0$ and $\gamma_i=0$ for $i\le j_0$, and
-$s_i=v_i+\tau_i+\gamma_i$ has degree $\max(1,i-j_0)$.  All bits are affine iff
-$63-j_0\le1$.
-\end{proof}
-
-\begin{proposition}[The twisted finalizer is not quadratic]\label{prop:ph:twist-degree}
-Let $\tau\ne0$ have lowest set bit $j_0\le61$, and let $h_c=f_c\circ\psi_\tau$,
-$h_c(v)=f_c(v\boxplus \tau)$, with $f_c$ the degree-$5$ polynomial
-\eqref{eq:ph:chain5} and $e=\varphi_5(c)$ its coefficients.
-\begin{enumerate}[label=(\roman*)]
-\item $\deg_{\F_2}h_c\le63$ for every $c$; indeed $\deg_{\F_2}(f\circ\psi)\le63$
-      for every bijection $\psi$ of $\F$ and every $f\in\F[X]$ of degree
-      $<2^{64}-1$.
-\item For $2\le r\le63-j_0$, the coefficient of the monomial
-      $v_{j_0}v_{j_0+1}\cdots v_{j_0+r-1}$ in the algebraic normal form of
-      $h_c$ is
-      \[
-      \begin{aligned}
-        \sum_{j<2^r}f_c\bigl(\tau\boxplus 2^{j_0}j\bigr)&=e_1\,w_r+R_r ,\\
-        \text{where}\qquad
-        w_r&=\bigoplus_{j<2^r}\bigl(\tau\boxplus2^{j_0}j\bigr)=2^{j_0+r}\bigl(\mu\oplus(\mu+1)\bigr)\ne0 ,
-      \end{aligned}
-      \]
-      $\mu=\lfloor \tau/2^{j_0+r}\rfloor$, the sum $\mu+1$ and the XOR are
-      taken modulo $2^{64-j_0-r}$, and $R_r$ depends on $(e_2,e_3,e_4,\tau)$
-      but not on $e_1$.
-\item Consequently, for uniform $c$,
-      $\Pr_c\bigl[\deg_{\F_2}h_c<63-j_0\bigr]\le2^{-64}$: all but a $2^{-64}$
-      fraction of the keys $c$ give $\F_2$-degree exactly $63$ when $\tau$ is
-      odd, and at least $3$ whenever $j_0\le60$.  By contrast
-      $\deg_{\F_2}f_c\le2$ and $\deg_{\F_2}\bigl(f_c\circ(v\mapsto v\oplus \tau)\bigr)\le2$
-      for every $c$ and $\tau$ (\Cref{lem:ph:popcount}).
-\end{enumerate}
-\end{proposition}
-\begin{proof}
-We use M\"obius inversion: for $F:\F_2^{64}\to\F_2^{64}$ and $I\subseteq\{0,\dots,63\}$,
-the coefficient of $\prod_{i\in I}v_i$ in the algebraic normal form of $F$ is
-$\sum_{v\in\mathrm{span}\{2^i:i\in I\}}F(v)$, the sum of $F$ over the
-$2^{|I|}$ vectors supported on $I$ (setting the other variables to $0$ kills
-exactly the monomials that involve them).
-
-(i) Take $I=\{0,\dots,63\}$: the coefficient of $v_0\cdots v_{63}$ is
-$\sum_{v\in\F}f(\psi(v))=\sum_{x\in\F}f(x)$, and
-$\sum_{x\in\F}x^e=0$ for $0\le e<2^{64}-1$ (for $e=0$ it is $2^{64}\cdot1=0$;
-for $e\ge1$, with $g$ a generator of $\F^\times$, it is
-$\sum_{i<2^{64}-1}g^{ie}=(g^{e(2^{64}-1)}-1)/(g^e-1)=0$, as $g^e\ne1$ for $0<e<2^{64}-1$).
-
-(ii) Take $I=\{j_0,\dots,j_0+r-1\}$; the vectors supported on $I$ are
-$v=2^{j_0}j$, $j<2^r$, and $v\boxplus \tau=\tau\boxplus2^{j_0}j$.  Write
-$f_c=X^5+e_3X^3+L$ with $L(x)=e_4x^4+e_2x^2+e_1x+e_0$.  Since $x\mapsto x^4$
-and $x\mapsto x^2$ are $\F_2$-linear and $e_0$ is added $2^r$ times,
-$\sum_jL(x_j)=e_4w_r^4+e_2w_r^2+e_1w_r$ with $w_r=\bigoplus_jx_j$, so
-$R_r=\sum_j\bigl(x_j^5+e_3x_j^3\bigr)+e_4w_r^4+e_2w_r^2$.  To compute $w_r$,
-write $\tau=2^{j_0}\tau'$ with $\tau'$ odd and $\tau'=2^r\mu+\rho$, $0<\rho<2^r$, $\rho$ odd; then
-$\tau\boxplus2^{j_0}j=2^{j_0}\bigl((\tau'+j)\bmod2^{64-j_0}\bigr)$, and the $2^r$
-integers $\tau'+j$ are $2^r\mu+\rho,\dots,2^r\mu+2^r-1$ followed by
-$2^r(\mu+1),\dots,2^r(\mu+1)+\rho-1$, with $\mu+1$ modulo $2^{64-j_0-r}$.  Their XOR is
-$2^r\mu\cdot[\,2^r-\rho\text{ odd}\,]\oplus2^r(\mu+1)\cdot[\,\rho\text{ odd}\,]\oplus\bigoplus_{j<2^r}j
-=2^r\bigl(\mu\oplus(\mu+1)\bigr)$, because $\rho$ and $2^r-\rho$ are odd and
-$\bigoplus_{j<2^r}j=0$ for $r\ge2$.  Finally $\mu\ne\mu+1$ modulo
-$2^{64-j_0-r}\ge2$, so $\mu\oplus(\mu+1)$ is a nonzero integer below
-$2^{64-j_0-r}$ and $w_r=2^{j_0+r}(\mu\oplus(\mu+1))\ne0$ in $\F_2^{64}$.
-
-(iii) By \Cref{lem:ph:chain}, $e=\varphi_5(c)$ is uniform on $\F^5$, so
-$e_1$ is uniform and independent of $(e_0,e_2,e_3,e_4)$.  For $r=63-j_0$ the
-coefficient in (ii) is $e_1w_r+R_r$ with $w_r\ne0$, which vanishes for
-exactly one value of $e_1$; otherwise $h_c$ has a nonzero monomial of degree
-$63-j_0$.  For odd $\tau$ this is degree $63$, the maximum by (i).  The
-contrast statements are \Cref{lem:ph:popcount}, since $v\mapsto v\oplus \tau$
-is $\F_2$-affine.
-\end{proof}
-
-The bad twist words---$\tau=0$ and those with $j_0\ge62$, for which $\psi_\tau$ is
-affine and $h_c$ quadratic for every $c$---are four of the $2^{64}$, and a
-uniform $\tau$ has $j_0\le60$ with probability $1-2^{-61}$.  The proposition
-is silent on what the tests measure; it says that the specific structure of
-\Cref{lem:ph:popcount}, on which the earlier degree-$7$ decision was based,
-is removed by the twist at the cost of one addition rather than one field
-multiplication.
-
-\paragraph{Numerical check.}
-\texttt{tools/bench/chainhash/anf\_check.py}
-computes the algebraic normal form of the finalizer restricted to $10$ input
-bits (the other $54$ bits fixed at random) by the M\"obius transform, for
-$20$ random keys.  On the cube of bits $0$--$9$ with an odd $\tau$ it finds
-$\F_2$-degree $2$ for the degree-$5$ circuit alone, $3$ for the former
-degree-$7$ circuit, $2$ for $f_c(v\oplus \tau)$, and $10$---the maximum a
-$10$-variable function can have---for $f_c(v\boxplus \tau)$, for the degree-$5$
-and the degree-$3$ circuit alike; on the cube of bits $j_0,\dots,j_0+9$ for
-a random $j_0\le50$ it again finds $10$, and on a cube of bits below $j_0$
-(where $\psi_\tau$ is affine) it finds $2$.  The same script checks
-\eqref{eq:ph:carry} and the three displayed bits exhaustively over $8$-bit
-$v,\tau$, the degree formula $\max(1,i-j_0)$ for all $8$-bit $\tau\ne0$, the value
-of $w_r$ on $3{,}094$ random $(\tau,r)$ pairs, and that the top coefficient of
-\Cref{prop:ph:twist-degree}(ii) equals the sum $\sum_jf_c(\tau\boxplus2^{j_0}j)$ and
-moves by $\Delta e_1\cdot w_r$ when $e_1$ alone is changed, on $40$ random
-instances.
-
-\subsection{Speed}
-\label{sec:ph:speed}
-
-Two benchmarks are quoted in this paper, in different units.
-\Cref{tab:injective:adversarial} uses the paper's own single-threaded
-harness (\texttt{tools/bench/adversarial/speed}: the median of five
-half-second runs on one L1-resident buffer, averaged over two passes) on
-the Apple M2 Pro, in GB/s at $16$\,KB and $512$ bytes, with the released
-headers keyed from $64$ and $128$ uniformly random bytes.
-\Cref{sec:experiments:smhasher} quotes SMHasher3's own bulk benchmark on
-$262{,}144$-byte keys, in bytes per cycle (reference TSC ticks on the
-Xeon), from the repository's \texttt{results/64/} and
-\texttt{results/128/} (Xeon: the higher of two passes; M2 Pro: the median
-of three passes admitted only at low load; \textsc{ChainHash-128}: the
-schoolbook registration that the shipped header dispatches to).
-\begin{center}
-\small
-\begin{tabular}{lrrrr}
- & \multicolumn{2}{c}{harness, M2 Pro (GB/s)} & \multicolumn{2}{c}{SMHasher3 (bytes/cycle)} \\
-hash & $16$\,KB & $512$\,B & Xeon 8375C (B/TSC) & M2 Pro \\\hline
-\textsc{ChainHash} & $73.9$ & $19.1$ & $28.31$ & $26.26$ \\
-\textsc{ChainHash-128} & $31.9$ & $1.9$ & $14.43$ & $10.26$ \\
-predecessor (\Cref{sec:ph:history}) & $68.7$ & $39.8$ & $15.4$ & $22.2$ \\
-\end{tabular}
-\end{center}
-The predecessor is the recurrence-based hash with $256$-byte blocks; its
-harness figures are from the same two passes as the released rows (the
-table entries of the first version of this paper were $67.7$ and $37.6$),
-and its SMHasher3 figures are those of the first version.
-Short inputs are slow: the released function's tail setup, lane fold and
-finalizer are not amortised below a few hundred bytes ($155$ and $87$ cycles
-per $1$--$31$-byte key on the Xeon and the M2 Pro, against $108$ and $72$ for
-the predecessor), and \textsc{ChainHash-128} on the M2 Pro takes a slow
-path for messages shorter than one $4$\,KB region, which the $512$-byte
-column shows.  \textsc{ChainHash} is a bulk hash, and no small-key speed is
-claimed.
-
-\subsection{Relation to the first version of this paper}
-\label{sec:ph:history}
-
-The first version of this paper composed the injective recurrence of
-\Cref{sec:injective}, in its three-key form $P_t=a_t+(b_t+y)(P_{t-1}+u)$
-with $(a_t,b_t)$ the two halves of an unreduced $128$-bit CLNH sum, with the
-same twist and finalizer, and called the result \textsc{ChainHash}.  Its
-bound was $(Sn+2)/2^{64}$ for messages of at most $n$ blocks of $B$ bytes
-split into $S$ sub-blocks, for a key of $W+9$ uniform field words ($41$ for
-$256$-byte blocks); the implementation timed and tested there expanded a
-$64$-bit seed with SplitMix64.  That construction is preserved as the
-\emph{recurrence-based predecessor} in the git history of \cite{chainhash}
-(\texttt{docs/V1.md} and \texttt{include/chainhash.h} at commit
-\texttt{6e35e46}); the seeded-differential and twist experiments attributed
-to it in this paper were run on it.  What carries over to the released
-function is the level-1 universality of carry-less NH
-(\Cref{lem:ph:clnh}), the twist lemmas and the finalizer circuit with its
-unit-pivot decoder (\Cref{lem:ph:chain}, the characteristic-$2$ degree-$5$
-instance of the count of \Cref{thm:main}).  What does not is the
-recurrence: its message-dependent multiplier $b_t+y$ cannot be evaluated in
-parallel lanes or with a lazily reduced state without extra field products
-(composing two steps introduces a degree-$3$ monomial in the multiplier),
-so the recurrence-based hash was serial within a message and its only
-parallelism, the sub-block split $S$, had to be written into the definition,
-whereas Horner in a constant $y$ makes every schedule an evaluation order of
-one polynomial (\texttt{evaluation\_independence}).  The price is the NH key of one word
-per block word, which the released key model pays with the geometric
-expansion \eqref{eq:ph:geom} and the term $d(L)\le32$ of
-\Cref{thm:ph:collision}; the injective recurrence remains, in
-\Cref{sec:injective}, the paper's answer for a key of a few words.
+So the degree-$5$ circuit is quadratic in the bits of its input, whatever
+its parameters, and the fixed-seed keysets of SMHasher3, whose members
+differ in few bits of one block, detect this.  XORing a constant is $\F_2$-affine; integer
+addition is not: bit $i$ of $v\boxplus\tau$ contains the monomial
+$v_{j_0}\cdots v_{i-1}$, $j_0$ the lowest set bit of $\tau$.  The twisted
+hash passes SMHasher3's full suite (\texttt{results/} of \cite{chainhash}),
+for one addition instead of the fourth multiplication of a degree-$7$
+circuit (see \texttt{docs/DESIGN.md} of \cite{chainhash}).
