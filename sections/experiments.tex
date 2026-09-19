@@ -169,8 +169,8 @@ Family (field, degree) & Implementation & Circuit & Proof; data \\
 \raggedright \Cref{lem:injective:coeffmap} with Schwartz--Zippel; uniform random messages \tabularnewline
 \raggedright ChainHash, ChainHash-128 (\Cref{tab:injective:adversarial}) &
 \raggedright \texttt{include/\allowbreak chainhash.h}, \texttt{include/\allowbreak chainhash128.h} of \cite{chainhash} &
-\raggedright \Cref{def:ph:hash} (\texttt{docs/SPEC.md}, \texttt{docs/SPEC-128.md}) &
-\raggedright \Cref{thm:ph:collision} for the $64$-byte ($128$-byte) random key and \Cref{thm:ph:kwise} for ChainHash, Lean-checked (\texttt{ProvenHashes.\allowbreak ChainHash}, \texttt{ProvenHashes.\allowbreak ChainHash128}); the SplitMix64 seed constructor is outside the theorems (\Cref{rem:ph:gaps}); SMHasher3 (\Cref{sec:experiments:smhasher}) and \Cref{app:adversarial} \tabularnewline
+\raggedright \texttt{docs/SPEC.md}, \texttt{docs/SPEC-128.md} of \cite{chainhash}; finalizer \eqref{eq:ph:chain5} &
+\raggedright collision bound for the $64$-byte ($128$-byte) random key, Lean-checked in the repository (\Cref{sec:ph}); SMHasher3 (\Cref{sec:experiments:smhasher}) and \Cref{app:adversarial} \tabularnewline
 \end{longtable}
 \endgroup
 
@@ -467,20 +467,12 @@ in the same runs.
 ChainHash~\cite{chainhash} (\Cref{sec:ph}) passes all $200$ tests of the
 full SMHasher3~\cite{smhasher3} suite (upstream's $188$ plus the $12$ cases
 of our seeded-differential family below) on the Apple M2 Pro and on the
-Intel Xeon 8375C, with identical diagnostics on the two hosts and the same
-verification value (\texttt{0x66672BD6}) for the PMULL, PCLMULQDQ and
-portable back ends (the logs of both runs are \texttt{results/64/suite/}
-of the repository).  In SMHasher3's own bulk benchmark ($262{,}144$-byte
-keys) it runs at $28.3$ bytes per reference (TSC) cycle on the Xeon and
-$26.3$ bytes per cycle on the M2 Pro (the higher of two Xeon passes, the median of three load-gated M2
-passes; \texttt{results/64/} of the repository) and hashes $1$--$31$-byte
-keys in $155$ and $87$ cycles; ChainHash-128 runs at $14.4$ and $10.3$
-bytes per cycle and takes $176$ and $168$ cycles per short key
-(\texttt{results/128/}, the schoolbook registration that the shipped
-header dispatches to).  Its recurrence-based predecessor
-(\Cref{sec:ph:history}) also passed all $200$ tests on both hosts and
-measured $22.2$ bytes per cycle on the M2 Pro and $15.4$ on the Xeon, with
-$72$ and $108$ cycles per short key.
+Intel Xeon 8375C, with the same verification value for the PMULL,
+PCLMULQDQ and portable back ends.  In SMHasher3's bulk benchmark
+($262{,}144$-byte keys) it runs at $28.3$ bytes per reference (TSC) cycle
+on the Xeon and $26.3$ bytes per cycle on the M2 Pro, ChainHash-128 at
+$14.4$ and $10.3$ (logs and figures in \texttt{results/} of the repository;
+its recurrence-based predecessor measured $15.4$ and $22.2$).
 The suite runs every hash under fixed seeds, so it cannot see the
 input-specific collision rates of \Cref{app:adversarial}, which are
 probabilities over the seed; we contributed a seeded-differential test that
