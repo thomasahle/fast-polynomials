@@ -6,7 +6,7 @@ Our main construction relies on the identity $(a+b)^2 = a^2 + 2ab + b^2$, which 
 Does one fixed circuit topology with rational preprocessing achieve
 $\lfloor n/2\rfloor+1$ multiplications in characteristic~2?  We currently give
 such fixed constructions, with explicit inverses, only at odd degrees up
-to~$25$ (\Cref{appendix:polynomials}; \Cref{sec:ph} for degree~$5$).
+to~$25$ (\Cref{appendix:polynomials}; \Cref{lem:ph:chain} for degree~$5$).
 
 \paragraph{Exceptional inputs at even degree.}
 Pan's sextic scheme (\Cref{sec:lower}) reaches Motzkin's bound of $n/2$
@@ -40,8 +40,12 @@ for monic polynomials of odd degree?  And does it hold over small fields, where 
 hypothesis $\abs{\F}\ge 2n$ fails?
 
 \paragraph{Key expansion for carryless NH.}
-The block level of ChainHash, like every NH-style hash, uses one random key
-word per message word of a block.  Deriving those words from a few seed words
+The block level of ChainHash~\cite{chainhash}, like every NH-style hash,
+uses one key word per message word of a block; its released key model
+derives the $32$ block-key words as the powers $s,s^2,\dots,s^{32}$ of one
+random word, at a proved cost of at most $32/2^{64}$ in the collision bound
+(the term $d(L)$ of \Cref{thm:ph:collision}).  Deriving those words instead
+from a few seed words
 by a $k$-wise independent polynomial is unsafe for a reduced NH, whose block
 sums are taken in $\F_{2^{64}}$: the collision condition is affine in the key
 words, hence linear in the seed words, and a difference on $k+1$ positions in
@@ -51,8 +55,9 @@ products live in $\F_2[X]$ while the expansion lives in $\F_{2^{64}}$, and the
 same construction only halves the $\F_2$-rank of the seed-to-difference map,
 from $127$ to $63$.  Is unreduced carryless NH with $k$-wise independent keys
 almost-XOR-universal with $\varepsilon$ close to $2^{-64}$, or is there an
-attack?  A positive answer would shrink the key of ChainHash and the other NH-based hybrids to a few
-words without a pseudorandom function.
+attack?  A positive answer would give an unreduced variant of ChainHash's block
+level, and the other NH-based hybrids, a few-word key with no loss in the
+bound, where the released function pays the $d(L)$ term.
 
 \paragraph{Reduction-free universal hashing with a short key.}
 The fastest proven hashes, NH and its carryless variant, owe their speed to
