@@ -258,8 +258,8 @@ check(/<meta name="theme-color" media="\(prefers-color-scheme: light\)" content=
       /<meta name="theme-color" media="\(prefers-color-scheme: dark\)" content="#191817"/.test(indexSrc),
       'theme-color metas match style.css --bg for both themes');
 check(indexSrc.includes('<main id="app"></main>') && !indexSrc.includes('<div id="app">'), 'the app renders into a <main> landmark');
-check(/gtag\('config', 'G-40XB6Q54CE', \{ page_location: location\.origin \+ location\.pathname \}\)/.test(indexSrc),
-      'GA4 page_location omits the hash fragment');
+check(/gtag\('config', 'G-40XB6Q54CE', \(function \(\) \{[\s\S]*?page_location: location\.origin \+ location\.pathname,[\s\S]*?landing_page: location\.pathname\n/.test(indexSrc),
+      'GA4 page_location and landing_page omit the hash fragment (which carries the polynomial)');
 check(indexSrc.includes('Simply type a polynomial below') && !indexSrc.includes('Simple type') &&
       indexSrc.includes('&lfloor;<i>n</i>/2&rfloor;+1</span> multiplications suffice for any monic') &&
       indexSrc.includes('one more for a general one') && indexSrc.includes('<i>n</i>−1</span> if it is monic'),

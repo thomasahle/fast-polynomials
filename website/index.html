@@ -50,13 +50,28 @@
   <link rel="modulepreload" href="js/methods/pan1978real.js">
   <link rel="modulepreload" href="js/methods/belaga.js">
   <!-- Google Analytics: the same GA4 property as thomasahle.com; page_location
-       omits the fragment, which carries the visitor's polynomial (Share links) -->
+       omits the fragment, which carries the visitor's polynomial (Share links).
+       full_referrer / referrer_host / landing_page / ref_tag are event-scoped
+       custom dimensions of that property (same names as on thomasahle.com). -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-40XB6Q54CE"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag() { dataLayer.push(arguments); }
     gtag('js', new Date());
-    gtag('config', 'G-40XB6Q54CE', { page_location: location.origin + location.pathname });
+    gtag('config', 'G-40XB6Q54CE', (function () {
+      var ref = document.referrer || '';
+      var host = '';
+      if (ref) { try { host = new URL(ref).hostname || ref; } catch (e) { host = ref; } }
+      var params = {
+        page_location: location.origin + location.pathname,
+        full_referrer: ref || '(direct)',
+        referrer_host: host || '(direct)',
+        landing_page: location.pathname
+      };
+      var tag = new URLSearchParams(location.search).get('ref');
+      if (tag) { params.ref_tag = tag; }
+      return params;
+    })());
   </script>
   <!-- a remembered day / night choice is applied before first paint (js/theme.js owns it) -->
   <script>try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
