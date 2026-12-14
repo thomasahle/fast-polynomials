@@ -23,12 +23,12 @@ universe u v w
 
 /-- A finite sum of one-output circuits. The recursion follows the `Fin.succ`
 ordering, so its semantic theorem is discharged by `Fin.sum_univ_succ`. -/
-def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
+def sumFinCircuit {R : Type u} [OfNat R 0] {ι : Type v} :
     (n : ℕ) → (Fin n → Circuit R ι 1) → Circuit R ι 1
-  | 0, _ => .const (Zero.zero)
+  | 0, _ => .const (0 : R)
   | n + 1, f => .add (f 0) (sumFinCircuit n (fun i => f (Fin.succ i)))
 
-@[simp] theorem gates_sumFinCircuit_of_zero {R : Type u} [Zero R] {ι : Type v} :
+@[simp] theorem gates_sumFinCircuit_of_zero {R : Type u} [OfNat R 0] {ι : Type v} :
     ∀ (n : ℕ) (f : Fin n → Circuit R ι 1),
       (∀ i, (f i).gates = 0) →
       (sumFinCircuit n f).gates = GateCount.adds n := by
@@ -52,7 +52,7 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
         GateCount.add_multiplications, GateCount.adds_additions,
         GateCount.adds_multiplications]
 
-@[simp] theorem multiplications_sumFinCircuit_of_zero {R : Type u} [Zero R]
+@[simp] theorem multiplications_sumFinCircuit_of_zero {R : Type u} [OfNat R 0]
     {ι : Type v} :
     ∀ (n : ℕ) (f : Fin n → Circuit R ι 1),
       (∀ i, (f i).gates.multiplications = 0) →
@@ -72,14 +72,12 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
     [CommRing R] [CommRing A] [Algebra R A] {ι : Type w} :
     ∀ (n : ℕ) (f : Fin n → Circuit R ι 1) (env : ι → A),
       (sumFinCircuit n f).eval env 0 =
-        algebraMap R A (Zero.zero) + ∑ i, (f i).eval env 0 := by
+        algebraMap R A 0 + ∑ i, (f i).eval env 0 := by
   intro n
   induction n with
   | zero =>
       intro f env
-      change algebraMap R A (Zero.zero) =
-        algebraMap R A (Zero.zero) + ∑ i : Fin 0, (f i).eval env 0
-      rw [Finset.sum_eq_zero (fun i => Fin.elim0 i), add_zero]
+      simp [sumFinCircuit]
   | succ n ih =>
       intro f env
       rw [sumFinCircuit, Circuit.eval_add, ih]
@@ -103,7 +101,7 @@ noncomputable def eval {R : Type u} {A : Type v} [CommRing R] [CommRing A]
     + ∑ j, algebraMap R A (a.gateCoeff j) * previous j
 
 /-- Compile an affine form to a free arithmetic circuit. -/
-noncomputable def toCircuit {R : Type u} [Zero R] {d k : ℕ}
+noncomputable def toCircuit {R : Type u} [OfNat R 0] {d k : ℕ}
     (a : AffineForm R d k) : Circuit R (Sum (Fin d) (Fin k)) 1 :=
   .add
     (.add (.const a.constant)
@@ -112,7 +110,7 @@ noncomputable def toCircuit {R : Type u} [Zero R] {d k : ℕ}
     (sumFinCircuit k (fun j =>
       .scale (a.gateCoeff j) (Circuit.input (.inr j))))
 
-@[simp] theorem multiplications_toCircuit {R : Type u} [Zero R] {d k : ℕ}
+@[simp] theorem multiplications_toCircuit {R : Type u} [OfNat R 0] {d k : ℕ}
     (a : AffineForm R d k) :
     a.toCircuit.gates.multiplications = 0 := by
   have hd : (sumFinCircuit d (fun i : Fin d =>
@@ -182,7 +180,7 @@ noncomputable def eval {R : Type u} {A : Type v} [CommRing R] [CommRing A]
       AffineForm.eval output input (Fin.addCases old (fun _ => new))
 
 /-- Compile all product outputs of a chain. -/
-noncomputable def appendGate {R : Type u} [Zero R] {d n : ℕ}
+noncomputable def appendGate {R : Type u} [OfNat R 0] {d n : ℕ}
     (previous : Circuit R (Fin d) n) (left right : AffineForm R d n) :
     Circuit R (Fin d) (n + 1) :=
   let product : Circuit R (Sum (Fin d) (Fin n)) 1 :=
@@ -193,13 +191,13 @@ noncomputable def appendGate {R : Type u} [Zero R] {d n : ℕ}
     .fork oldWires product
   .bind previous body
 
-noncomputable def gateCircuit {R : Type u} [Zero R] {d n : ℕ} :
+noncomputable def gateCircuit {R : Type u} [OfNat R 0] {d n : ℕ} :
     NChain R d n → Circuit R (Fin d) n
   | .base _ => .wire Fin.elim0
   | .snoc previous left right _ =>
       appendGate (gateCircuit previous) left right
 
-@[simp] theorem multiplications_gateCircuit {R : Type u} [Zero R] {d n : ℕ}
+@[simp] theorem multiplications_gateCircuit {R : Type u} [OfNat R 0] {d n : ℕ}
     (chain : NChain R d n) :
     chain.gateCircuit.gates.multiplications = n := by
   induction chain with
@@ -222,11 +220,11 @@ noncomputable def gateCircuit {R : Type u} [Zero R] {d n : ℕ} :
         gateValues]
 
 /-- Compile the final affine output of a chain. -/
-noncomputable def outputCircuit {R : Type u} [Zero R] {d n : ℕ}
+noncomputable def outputCircuit {R : Type u} [OfNat R 0] {d n : ℕ}
     (chain : NChain R d n) : Circuit R (Fin d) 1 :=
   .bind chain.gateCircuit (AffineForm.toCircuit chain.outputForm)
 
-@[simp] theorem multiplications_outputCircuit {R : Type u} [Zero R] {d n : ℕ}
+@[simp] theorem multiplications_outputCircuit {R : Type u} [OfNat R 0] {d n : ℕ}
     (chain : NChain R d n) :
     chain.outputCircuit.gates.multiplications = n := by
   simp [outputCircuit, Circuit.gates_bind, multiplications_gateCircuit,
