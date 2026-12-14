@@ -275,7 +275,7 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
   | @snoc k previous left right output ih =>
       simp only [append, eval, gateValues_append, AffineForm.eval_rightEmbed]
       rw [NChain.addCases_assoc]
-      rw [AffineForm.eval_rightEmbed]
+      simpa only [AffineForm.eval_rightEmbed]
 
 end FastPoly.LowerBound.NChain
 
@@ -385,7 +385,23 @@ noncomputable def mapChain {R : Type u} [CommRing R]
   | @snoc k previous left right output ih =>
       simp only [mapChain, NChain.eval, gateValues_mapChain,
         AffineForm.eval_substitute]
-      rw [NChain.addCases_assoc]
+      let env' : Fin e → R := fun j => (x j).eval env (pre.gateValues env)
+      let old : Fin k → R := previous.gateValues env'
+      let prod : Fin 1 → R := fun _ => left.eval env' old * right.eval env' old
+      change (AffineForm.substitute output x).eval env
+          (fun i => Fin.addCases
+            (Fin.addCases (pre.gateValues env) old) prod i) =
+        output.eval env' (Fin.addCases old prod)
+      have hgate :
+          (fun i => Fin.addCases
+            (Fin.addCases (pre.gateValues env) old) prod i) =
+            Fin.addCases (pre.gateValues env) (Fin.addCases old prod) := by
+        funext i
+        exact congrFun (NChain.addCases_assoc
+          (pre.gateValues env) old prod) i
+      rw [hgate]
+      exact AffineForm.eval_substitute output x env
+        (pre.gateValues env) (Fin.addCases old prod)
 
 noncomputable def sumEncode {d m : ℕ} : Sum (Fin d) (Fin m) → Fin (d + m)
   | Sum.inl i => Fin.castAdd m i
