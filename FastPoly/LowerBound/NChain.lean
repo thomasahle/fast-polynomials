@@ -80,7 +80,6 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
       change algebraMap R A (Zero.zero) =
         algebraMap R A (Zero.zero) + ∑ i : Fin 0, (f i).eval env 0
       rw [Finset.sum_eq_zero (fun i => Fin.elim0 i), add_zero]
-      rfl
   | succ n ih =>
       intro f env
       rw [sumFinCircuit, Circuit.eval_add, ih]
@@ -140,7 +139,7 @@ noncomputable def toCircuit {R : Type u} [Zero R] {d k : ℕ}
     a.toCircuit.eval (Sum.elim input previous) 0 = a.eval input previous := by
   simp [toCircuit, Circuit.input, Circuit.eval, eval_sumFinCircuit, AffineForm.eval,
     Fin.sum_univ_succ, Function.comp_apply, mul_comm, add_comm, add_left_comm,
-    add_assoc]
+    add_assoc, map_zero]
 
 end AffineForm
 
