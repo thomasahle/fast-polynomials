@@ -186,7 +186,8 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
   · have hc : Fin.castAdd (n + 1) j = Fin.castAdd 1 (Fin.castAdd n j) := by
       apply Fin.ext
       rfl
-    rw [hc]
+    dsimp
+    rw [← hc]
     simp only [Fin.addCases_left]
   · refine Fin.addCases (m := n) (n := 1)
       (motive := fun j =>
@@ -198,12 +199,14 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
     · have hc : Fin.natAdd m (Fin.castAdd 1 j) = Fin.castAdd 1 (Fin.natAdd m j) := by
         apply Fin.ext
         rfl
-      rw [hc]
+      dsimp
+      rw [← hc]
       simp only [Fin.addCases_left, Fin.addCases_right]
     · have hc : Fin.natAdd m (Fin.natAdd n j) = Fin.natAdd (m + n) j := by
         apply Fin.ext
-        rfl
-      rw [hc]
+        simp [Fin.natAdd, Nat.add_assoc]
+      dsimp
+      rw [← hc]
       simp only [Fin.addCases_right]
 
 @[simp] theorem gateValues_append {R : Type u} {A : Type v}
