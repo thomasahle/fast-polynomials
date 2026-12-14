@@ -549,9 +549,12 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
         simp [Circuit.gates, hl.multiplications_eq, hr.multiplications_eq])⟩
       intro env
       funext i
-      simp [outs, chain, Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
-        AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, AffineForm.newGate,
-        AffineForm.eval, Fin.sum_univ_succ]
+      have hi : i = 0 := Fin.eq_zero i
+      subst i
+      simp [outs, chain, Circuit.eval, NChain.gateValues,
+        NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
+        AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed,
+        AffineForm.eval_newGate]
   | .neg p => by
       obtain ⟨n, hp⟩ := normalize p
       let outs : Fin 1 → AffineForm R d n := fun _ => AffineForm.neg (hp.outputs 0)
@@ -584,7 +587,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       refine Fin.addCases ?_ ?_ i <;>
         simp [outs, chain, Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
           AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed]
-  | .bind producer body => by
+  | .bind (m := mp) producer body => by
       obtain ⟨n, hp⟩ := normalize producer
       let encoded := Circuit.relabel sumEncode body
       obtain ⟨k, hb⟩ := normalize encoded
@@ -604,7 +607,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       intro env
       funext i
       let prefixValues := hp.chain.gateValues env
-      let bodyEnv := Fin.addCases env (producer.eval env)
+      let bodyEnv := @Fin.addCases d mp (fun _ => R) env (producer.eval env)
       have hproducer : producer.eval env =
           fun j => (hp.outputs j).eval env prefixValues := hp.eval_eq env
       have hx : (fun j => (x j).eval env prefixValues) =
@@ -623,8 +626,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       rfl
   termination_by syntaxSize c
   decreasing_by
-    simp [syntaxSize_relabel, syntaxSize]
-    omega
+    all_goals simp [syntaxSize, syntaxSize_relabel] <;> omega
 
 theorem normalize_program {R : Type u} [CommRing R] {d n : ℕ}
     (program : MultiplicationProgram R (Fin d) 1 n) :
