@@ -25,7 +25,7 @@ universe u v w
 ordering, so its semantic theorem is discharged by `Fin.sum_univ_succ`. -/
 def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
     (n : ℕ) → (Fin n → Circuit R ι 1) → Circuit R ι 1
-  | 0, _ => .const 0
+  | 0, _ => .const (Zero.zero R)
   | n + 1, f => .add (f 0) (sumFinCircuit n (fun i => f (Fin.succ i)))
 
 @[simp] theorem gates_sumFinCircuit_of_zero {R : Type u} [Zero R] {ι : Type v} :
@@ -235,7 +235,7 @@ variable {R : Type u'} {ι : Type v'} [CommRing R]
 
 /-! ### The raw-circuit reduction interface
 
-The lower-bound theorem should be stated for the primitive `Circuit` syntax.  A
+The lower-bound theorem should be stated for the primitive `Circuit` syntax. A
 normalization proof can then be used as a separate lemma to reduce it to `NChain`.
 The semantic equality below quantifies over every commutative-ring model, so it is
 strong enough for polynomial coefficient maps and Jacobians.
@@ -244,21 +244,22 @@ strong enough for polynomial coefficient maps and Jacobians.
 /-- Two one-output arithmetic circuits have the same interpretation in every
 `R`-algebra. -/
 def SemEq {ι : Type v'} (left right : Circuit R ι 1) : Prop :=
-  ∀ (env : ι → R), left.eval env 0 = right.eval env 0
+  ∀ (A : Type*) [CommRing A] [Algebra R A] (env : ι → A),
+    left.eval env 0 = right.eval env 0
 
 theorem SemEq.refl {ι : Type v'} (c : Circuit R ι 1) : SemEq c c := by
-  intro env
+  intro A _ _ env
   rfl
 
 theorem SemEq.symm {ι : Type v'} {left right : Circuit R ι 1}
     (h : SemEq left right) : SemEq right left := by
-  intro env
-  exact (h env).symm
+  intro A _ _ env
+  exact (h A env).symm
 
 theorem SemEq.trans {ι : Type v'} {left middle right : Circuit R ι 1}
     (h₁ : SemEq left middle) (h₂ : SemEq middle right) : SemEq left right := by
-  intro env
-  exact (h₁ env).trans (h₂ env)
+  intro A _ _ env
+  exact (h₁ A env).trans (h₂ A env)
 
 end Circuit
 
