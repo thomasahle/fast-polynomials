@@ -551,10 +551,10 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       funext i
       have hi : i = 0 := Fin.eq_zero i
       subst i
-      simp [outs, chain, Circuit.eval, NChain.gateValues,
-        NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
-        AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed,
-        AffineForm.eval_newGate]
+      simp only [outs, Circuit.eval, NChain.gateValues]
+      rw [← NChain.addCases_assoc]
+      simp [hl.eval_eq, hr.eval_eq, AffineForm.eval_leftEmbed,
+        AffineForm.eval_rightEmbed, AffineForm.eval_newGate]
   | .neg p => by
       obtain ⟨n, hp⟩ := normalize p
       let outs : Fin 1 → AffineForm R d n := fun _ => AffineForm.neg (hp.outputs 0)
@@ -610,17 +610,20 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       let bodyEnv := @Fin.addCases d mp (fun _ => R) env (producer.eval env)
       have hproducer : producer.eval env =
           fun j => (hp.outputs j).eval env prefixValues := hp.eval_eq env
-      have hx : (fun j => (x j).eval env prefixValues) =
-          (fun j => bodyEnv (sumEncode j)) := by
+      have hx : (fun j : Fin (d + mp) => (x j).eval env prefixValues) =
+          bodyEnv := by
         funext j
-        cases j with
-        | inl j => simp [x, inputForms, bodyEnv, AffineForm.eval_input]
-        | inr j => simp [x, inputForms, bodyEnv, hproducer]
+        refine Fin.addCases ?_ ?_ j <;>
+          simp [x, inputForms, bodyEnv, hproducer, AffineForm.eval_input]
       have hencoded : encoded.eval bodyEnv =
           body.eval (Sum.elim env (producer.eval env)) := by
-        rw [Circuit.eval_relabel, compose_sumEncode]
+        simpa [bodyEnv] using
+          (eval_relabel_sumEncode body env (producer.eval env))
       change body.eval (Sum.elim env (producer.eval env)) i = _
-      rw [← hencoded, ← hb.eval_eq bodyEnv]
+      have hencoded_i := congrFun hencoded i
+      rw [← hencoded_i]
+      have hb_i := congrFun (hb.eval_eq bodyEnv) i
+      rw [← hb_i]
       rw [gateValues_mapChain]
       rw [AffineForm.eval_substitute, hx]
       rfl
