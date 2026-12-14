@@ -1,6 +1,7 @@
 import Mathlib
 import FastPoly.LowerBound.NChain
 set_option maxRecDepth 100000
+set_option maxHeartbeats 1000000
 
 namespace FastPoly.LowerBound
 open FastPoly.Cost
@@ -175,15 +176,17 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
   induction suffix generalizing pre with
   | base output =>
       funext i
-      simpa [append, gateValues_replaceOutput] using (Fin.addCases_left i).symm
+      rw [append, gateValues_replaceOutput]
+      change pre.gateValues input i =
+        Fin.addCases (pre.gateValues input) (fun j : Fin 0 => Fin.elim0 j) i
+      exact (Fin.addCases_left i).symm
   | @snoc k previous left right output ih =>
       funext i
       refine Fin.addCases (m := n) (n := k + 1) (fun j => ?_) (fun j => ?_) i
       · simp [append, gateValues, Fin.addCases, ih]
       · refine Fin.addCases (m := k) (n := 1) (fun j => ?_) (fun j => ?_) j
         · simp [append, gateValues, Fin.addCases, ih]
-        · intro j
-          have hj : j = 0 := Fin.eq_zero j
+        · have hj : j = 0 := Fin.eq_zero j
           subst j
           simp [append, gateValues, Fin.addCases, AffineForm.eval_rightEmbed]
 
@@ -203,7 +206,8 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
   induction suffix generalizing pre with
   | base output =>
       rw [append, eval_replaceOutput]
-      have hz : Fin.addCases (pre.gateValues input) (Fin.elim0) =
+      have hz : Fin.addCases (pre.gateValues input)
+          (fun j : Fin 0 => Fin.elim0 j) =
           pre.gateValues input := by
         funext i
         exact Fin.addCases_left i
@@ -266,7 +270,7 @@ noncomputable def mapChain {R : Type u} [CommRing R]
     NChain R e k → (Fin e → AffineForm R d n) → NChain R d (n + k)
   | .base output, x =>
       NChain.replaceOutput pre (AffineForm.substitute (n := n) (k := 0) output x)
-  | @NChain.snoc k previous left right output, x =>
+  | @NChain.snoc _ _ k previous left right output, x =>
       .snoc (mapChain pre previous x)
         (AffineForm.substitute (n := n) (k := k) left x)
         (AffineForm.substitute (n := n) (k := k) right x)
@@ -281,8 +285,11 @@ noncomputable def mapChain {R : Type u} [CommRing R]
   induction body generalizing pre with
   | base output =>
       funext i
-      simpa [mapChain, NChain.gateValues_replaceOutput] using
-        (Fin.addCases_left i).symm
+      rw [mapChain, NChain.gateValues_replaceOutput]
+      change pre.gateValues env i =
+        Fin.addCases (pre.gateValues env)
+          (fun j : Fin 0 => Fin.elim0 j) i
+      exact (Fin.addCases_left i).symm
   | @snoc k previous left right output ih =>
       funext i
       refine Fin.addCases (m := n) (n := k + 1) (fun j => ?_) (fun j => ?_) i
@@ -290,8 +297,7 @@ noncomputable def mapChain {R : Type u} [CommRing R]
       · refine Fin.addCases (m := k) (n := 1) (fun j => ?_) (fun j => ?_) j
         · simp [mapChain, NChain.gateValues, Fin.addCases, ih,
             AffineForm.eval_substitute]
-        · intro j
-          have hj : j = 0 := Fin.eq_zero j
+        · have hj : j = 0 := Fin.eq_zero j
           subst j
           simp [mapChain, NChain.gateValues, Fin.addCases,
             AffineForm.eval_substitute]
@@ -360,7 +366,7 @@ theorem syntaxSize_relabel {R : Type u} {ι : Type v} {m : ℕ}
   | scale r p ih => simp [Circuit.relabel, syntaxSize, ih]
   | fork left right ihl ihr => simp [Circuit.relabel, syntaxSize, ihl, ihr]
   | bind producer body ihp ihb =>
-      exact ihb (κ := _) (Sum.map f id)
+      exact ihb (f := Sum.map f id)
 
 noncomputable def gateVariable {R : Type u} [CommRing R]
     {d n : ℕ} : AffineForm R d (n + 1) :=
