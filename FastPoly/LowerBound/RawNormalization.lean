@@ -405,9 +405,9 @@ noncomputable def mapChain {R : Type u} [CommRing R]
         funext i
         exact congrFun (NChain.addCases_assoc (m := n) (n := k)
           (pre.gateValues env) old prod) i
-      rw [hgate]
-      exact AffineForm.eval_substitute output x env
-        (pre.gateValues env) (@Fin.addCases k 1 (fun _ => R) old prod)
+      simpa only [hgate] using
+        (AffineForm.eval_substitute output x env
+          (pre.gateValues env) (@Fin.addCases k 1 (fun _ => R) old prod))
 
 noncomputable def sumEncode {d m : ℕ} : Sum (Fin d) (Fin m) → Fin (d + m)
   | Sum.inl i => Fin.castAdd m i
@@ -568,13 +568,13 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       intro env
       funext i
       simp [outs, Circuit.eval, hp.eval_eq, AffineForm.eval_scale]
-  | .fork left right => by
+  | .fork (m := ml) (o := mr) left right => by
       obtain ⟨n, hl⟩ := normalize left
       obtain ⟨k, hr⟩ := normalize right
       let chain : NChain R d (n + k) :=
         NChain.replaceOutput (NChain.append hl.chain hr.chain)
           (AffineForm.zero (R := R) (d := d))
-      let outs : Fin m → AffineForm R d (n + k) := Fin.addCases
+      let outs : Fin (ml + mr) → AffineForm R d (n + k) := Fin.addCases
           (fun i => AffineForm.leftEmbed (k := k) (hl.outputs i))
           (fun j => AffineForm.rightEmbed (n := n) (hr.outputs j))
       refine ⟨n + k, Block.mk chain outs ?_ (by
@@ -597,7 +597,10 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
               body.gates.multiplications := by
             exact congrArg GateCount.multiplications
               (Circuit.gates_relabel body sumEncode)
-          simp [Circuit.gates, hp.multiplications_eq, hrel, hb.multiplications_eq])⟩
+          have hbody : body.gates.multiplications = k := by
+            rw [← hrel]
+            exact hb.multiplications_eq
+          simp [Circuit.gates, hp.multiplications_eq, hbody])⟩
       intro env
       funext i
       let prefixValues := hp.chain.gateValues env
