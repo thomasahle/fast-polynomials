@@ -133,8 +133,8 @@ noncomputable def substitute {R : Type u} [OfNat R 0] [AddCommMonoid R] [Mul R]
     (substitute a x).eval input (Fin.addCases old new) =
       a.eval (fun j => (x j).eval input old) new := by
   classical
-  simp only [substitute, eval, Fin.sum_univ_add, map_add, map_mul, map_sum,
-    Finset.sum_add_distrib, Finset.mul_sum, Finset.sum_mul]
+  simp [substitute, eval, Fin.sum_univ_add, map_add, map_mul, map_sum,
+    Finset.sum_add_distrib, Finset.mul_sum, Finset.sum_mul, Finset.sum_comm]
   ring
 
 end AffineForm
@@ -152,7 +152,7 @@ noncomputable def replaceOutput {R : Type u} [OfNat R 0] {d n : ℕ} :
 
 noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
     (pre : NChain R d n) : NChain R d k → NChain R d (n + k)
-  | .base output => replaceOutput pre (AffineForm.leftEmbed (k := n) output)
+  | .base output => replaceOutput pre (AffineForm.rightEmbed (n := n) output)
   | .snoc previous left right output =>
       .snoc (append pre previous) (AffineForm.rightEmbed (n := n) left)
         (AffineForm.rightEmbed (n := n) right) (AffineForm.rightEmbed (n := n) output)
@@ -173,13 +173,10 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
   induction suffix generalizing pre with
   | base output =>
       funext i
-      simpa [append, gateValues_replaceOutput] using (Fin.addCases_left i)
+      simp [append, gateValues, replaceOutput]
   | @snoc k previous left right output ih =>
       funext i
-      refine Fin.addCases ?_ ?_ i
-      · simp [append, gateValues, ih]
-      · intro j
-        refine Fin.addCases ?_ ?_ j <;> simp [append, gateValues, ih]
+      simp [append, gateValues, ih, AffineForm.eval_rightEmbed]
 
 @[simp] theorem eval_replaceOutput {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d n : ℕ}
@@ -196,7 +193,7 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
     (append pre suffix).eval input = suffix.eval input := by
   induction suffix generalizing pre with
   | base output =>
-      simp [append, eval_replaceOutput, AffineForm.eval_leftEmbed]
+      simp [append, eval_replaceOutput, AffineForm.eval_rightEmbed]
   | @snoc k previous left right output ih =>
       simp [append, eval, gateValues_append, ih, AffineForm.eval_rightEmbed]
 
@@ -252,11 +249,13 @@ noncomputable def inputForms {R : Type u} [CommRing R] {d m n : ℕ}
 noncomputable def mapChain {R : Type u} [CommRing R]
     {d e n k : ℕ} (pre : NChain R d n) :
     NChain R e k → (Fin e → AffineForm R d n) → NChain R d (n + k)
-  | .base output, x => NChain.replaceOutput pre (AffineForm.substitute output x)
+  | .base output, x =>
+      NChain.replaceOutput pre (AffineForm.substitute (n := n) (k := 0) output x)
   | .snoc previous left right output, x =>
       .snoc (mapChain pre previous x)
-        (AffineForm.substitute left x) (AffineForm.substitute right x)
-        (AffineForm.substitute output x)
+        (AffineForm.substitute (n := n) (k := k) left x)
+        (AffineForm.substitute (n := n) (k := k) right x)
+        (AffineForm.substitute (n := n) (k := k + 1) output x)
 
 @[simp] theorem gateValues_mapChain {R : Type u} [CommRing R]
     {d e n k : ℕ} (pre : NChain R d n) (body : NChain R e k)
@@ -341,14 +340,14 @@ theorem syntaxSize_relabel {R : Type u} {ι : Type v} {m : ℕ}
   | scale r p ih => simp [Circuit.relabel, syntaxSize, ih]
   | fork left right ihl ihr => simp [Circuit.relabel, syntaxSize, ihl, ihr]
   | bind producer body ihp ihb =>
-      simp [Circuit.relabel, syntaxSize, ihp, ihb]
+      exact ihb (Sum.map f id)
 
 noncomputable def gateVariable {R : Type u} [CommRing R]
     {d n : ℕ} : AffineForm R d (n + 1) :=
   AffineForm.newGate (R := R) (d := d) (n := n)
 
 noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
-    (c : Circuit R (Fin d) m) : ∃ n, Block c n := by
+    (c : Circuit R (Fin d) m) : Σ n, Block c n := by
   induction c with
   | wire f =>
       refine ⟨0, { chain := .base AffineForm.zero,
@@ -476,6 +475,8 @@ theorem normalize_program {R : Type u} [CommRing R] {d n : ℕ}
     (program : MultiplicationProgram R (Fin d) 1 n) :
     ∃ chain : NChain R d n, Circuit.SemEq program.circuit chain.outputCircuit := by
   obtain ⟨k, block⟩ := normalize program.circuit
+  have hblock := block.multiplications_eq
+  have hprogram := program.multiplication_count
   have hk : k = n := by
     omega
   subst k
