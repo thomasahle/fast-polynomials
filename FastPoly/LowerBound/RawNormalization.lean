@@ -138,8 +138,10 @@ noncomputable def substitute {R : Type u} [OfNat R 0] [AddCommMonoid R] [Mul R]
   simp only [substitute, eval, Fin.sum_univ_add, map_add, map_mul, map_sum,
     Finset.sum_add_distrib, Finset.mul_sum, Finset.sum_mul,
     Fin.addCases_left, Fin.addCases_right]
+  simp_rw [Finset.sum_add_distrib, Finset.mul_sum, Finset.sum_mul]
   nth_rewrite 1 [Finset.sum_comm]
   nth_rewrite 2 [Finset.sum_comm]
+  simp_rw [Finset.sum_add_distrib, Finset.sum_mul, Finset.mul_sum]
   ring
 
 end AffineForm
@@ -190,6 +192,8 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
     dsimp
     rw [hc]
     simp only [Fin.addCases_left]
+    rw [← hc]
+    simp only [Fin.addCases_left]
   · refine Fin.addCases (m := n) (n := 1)
       (motive := fun j =>
         @Fin.addCases (m + n) 1 (fun _ => α)
@@ -203,11 +207,15 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
       dsimp
       rw [hc]
       simp only [Fin.addCases_left, Fin.addCases_right]
+      rw [← hc]
+      simp only [Fin.addCases_right, Fin.addCases_left]
     · have hc : Fin.natAdd m (Fin.natAdd n j) = Fin.natAdd (m + n) j := by
         apply Fin.ext
         simp [Fin.natAdd, Nat.add_assoc]
       dsimp
       rw [hc]
+      simp only [Fin.addCases_right]
+      rw [← hc]
       simp only [Fin.addCases_right]
 
 @[simp] theorem gateValues_append {R : Type u} {A : Type v}
@@ -224,7 +232,7 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
       change pre.gateValues input (Fin.castAdd 0 i) =
         Fin.addCases (pre.gateValues input) (fun j : Fin 0 => Fin.elim0 j)
           (Fin.castAdd 0 i)
-      simp [Fin.addCases]
+      simp [Fin.addCases] <;> congr 1 <;> apply Fin.ext <;> rfl
   | @snoc k previous left right output ih =>
       simpa only [append, NChain.gateValues, ih pre,
         AffineForm.eval_rightEmbed] using
@@ -255,12 +263,13 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
         funext i
         change Fin.addCases (pre.gateValues input) (fun j : Fin 0 => Fin.elim0 j)
             (Fin.castAdd 0 i) = pre.gateValues input (Fin.castAdd 0 i)
-        simp [Fin.addCases]
+        simp [Fin.addCases] <;> congr 1 <;> apply Fin.ext <;> rfl
       rw [← hz]
       simp [AffineForm.eval_rightEmbed]
   | @snoc k previous left right output ih =>
       simp only [append, eval, gateValues_append, AffineForm.eval_rightEmbed]
       rw [NChain.addCases_assoc]
+      simp only [AffineForm.eval_rightEmbed]
 
 end FastPoly.LowerBound.NChain
 
@@ -338,7 +347,7 @@ noncomputable def mapChain {R : Type u} [CommRing R]
       change pre.gateValues env (Fin.castAdd 0 i) =
         Fin.addCases (pre.gateValues env) (fun j : Fin 0 => Fin.elim0 j)
           (Fin.castAdd 0 i)
-      simp [Fin.addCases]
+      simp [Fin.addCases] <;> congr 1 <;> apply Fin.ext <;> rfl
   | @snoc k previous left right output ih =>
       simpa only [mapChain, NChain.gateValues, ih pre,
         AffineForm.eval_substitute] using
@@ -363,7 +372,7 @@ noncomputable def mapChain {R : Type u} [CommRing R]
         funext i
         change Fin.addCases (pre.gateValues env) (fun j : Fin 0 => Fin.elim0 j)
             (Fin.castAdd 0 i) = pre.gateValues env (Fin.castAdd 0 i)
-        simp [Fin.addCases]
+        simp [Fin.addCases] <;> congr 1 <;> apply Fin.ext <;> rfl
       have hs := AffineForm.eval_substitute output x env
         (pre.gateValues env) (fun j : Fin 0 => Fin.elim0 j)
       simpa only [hz] using hs
@@ -443,7 +452,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       simp [AffineForm.input, AffineForm.eval]
   | const r =>
       refine ⟨0, Block.mk (NChain.base (AffineForm.zero (R := R) (d := d)))
-        (fun _ => AffineForm.const r) ?_ (by rfl)⟩
+        (fun i => AffineForm.const r) ?_ (by rfl)⟩
       intro env
       funext i
       simp [AffineForm.const, AffineForm.eval]
