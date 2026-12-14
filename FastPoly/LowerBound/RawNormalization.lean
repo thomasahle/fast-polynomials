@@ -551,7 +551,8 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       funext i
       have hi : i = 0 := Fin.eq_zero i
       subst i
-      simp only [outs, chain, Circuit.eval, NChain.gateValues]
+      simp only [outs, chain, Circuit.eval, NChain.gateValues,
+        NChain.gateValues_append]
       rw [← NChain.addCases_assoc]
       simp [hl.eval_eq, hr.eval_eq, AffineForm.eval_leftEmbed,
         AffineForm.eval_rightEmbed, AffineForm.eval_newGate]
@@ -628,7 +629,6 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       rw [hb_i]
       rw [gateValues_mapChain]
       rw [AffineForm.eval_substitute, hx]
-      rfl
   termination_by syntaxSize c
   decreasing_by
     all_goals simp [syntaxSize, syntaxSize_relabel] <;> omega
