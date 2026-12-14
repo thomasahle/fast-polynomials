@@ -349,8 +349,8 @@ noncomputable def mapChain {R : Type u} [CommRing R]
         (pre.gateValues env) (fun j : Fin 0 => Fin.elim0 j)
       simpa only [hz] using hs
   | @snoc k previous left right output ih =>
-      rw [mapChain, NChain.eval, ih pre]
-      simp only [AffineForm.eval_substitute, gateValues_mapChain, NChain.addCases_assoc]
+      simp only [mapChain, NChain.eval, gateValues_mapChain,
+        AffineForm.eval_substitute, NChain.addCases_assoc]
 
 noncomputable def sumEncode {d m : ℕ} : Sum (Fin d) (Fin m) → Fin (d + m)
   | Sum.inl i => Fin.castAdd m i
