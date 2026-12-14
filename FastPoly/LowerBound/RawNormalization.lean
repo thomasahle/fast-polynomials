@@ -213,7 +213,6 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
         (left := pre.gateValues input)
         (right := fun j : Fin 0 => Fin.elim0 j) i).symm
   | @snoc k previous left right output ih =>
-      funext i
       rw [append, gateValues, ih pre]
       simp only [AffineForm.eval_rightEmbed, addCases_assoc]
 
@@ -328,7 +327,6 @@ noncomputable def mapChain {R : Type u} [CommRing R]
         (left := pre.gateValues env)
         (right := fun j : Fin 0 => Fin.elim0 j) i).symm
   | @snoc k previous left right output ih =>
-      funext i
       rw [mapChain, NChain.gateValues, ih pre]
       simp only [AffineForm.eval_substitute, NChain.addCases_assoc]
 
