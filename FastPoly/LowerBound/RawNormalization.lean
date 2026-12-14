@@ -394,19 +394,20 @@ noncomputable def mapChain {R : Type u} [CommRing R]
       let old : Fin k → R := previous.gateValues env'
       let prod : Fin 1 → R := fun _ => left.eval env' old * right.eval env' old
       change (AffineForm.substitute output x).eval env
-          (fun i => Fin.addCases
-            (Fin.addCases (pre.gateValues env) old) prod i) =
-        output.eval env' (Fin.addCases old prod)
+          (fun i => @Fin.addCases (n + k) 1 (fun _ => R)
+            (@Fin.addCases n k (fun _ => R) (pre.gateValues env) old) prod i) =
+        output.eval env' (@Fin.addCases k 1 (fun _ => R) old prod)
       have hgate :
-          (fun i => Fin.addCases
-            (Fin.addCases (pre.gateValues env) old) prod i) =
-            Fin.addCases (pre.gateValues env) (Fin.addCases old prod) := by
+          (fun i => @Fin.addCases (n + k) 1 (fun _ => R)
+            (@Fin.addCases n k (fun _ => R) (pre.gateValues env) old) prod i) =
+            @Fin.addCases n (k + 1) (fun _ => R) (pre.gateValues env)
+              (@Fin.addCases k 1 (fun _ => R) old prod) := by
         funext i
-        exact congrFun (NChain.addCases_assoc
+        exact congrFun (NChain.addCases_assoc (m := n) (n := k)
           (pre.gateValues env) old prod) i
       rw [hgate]
       exact AffineForm.eval_substitute output x env
-        (pre.gateValues env) (Fin.addCases old prod)
+        (pre.gateValues env) (@Fin.addCases k 1 (fun _ => R) old prod)
 
 noncomputable def sumEncode {d m : ℕ} : Sum (Fin d) (Fin m) → Fin (d + m)
   | Sum.inl i => Fin.castAdd m i
@@ -452,34 +453,34 @@ theorem syntaxSize_relabel {R : Type u} {ι : Type v} {m : ℕ}
     syntaxSize (Circuit.relabel f c) = syntaxSize c := by
   induction c generalizing κ with
   | wire g => rfl
-  | .const r => rfl
-  | .add left right ihl ihr =>
+  | const r => rfl
+  | add left right ihl ihr =>
       change syntaxSize (Circuit.relabel f left) +
           syntaxSize (Circuit.relabel f right) + 1 =
         syntaxSize left + syntaxSize right + 1
       rw [ihl, ihr]
-  | .sub left right ihl ihr =>
+  | sub left right ihl ihr =>
       change syntaxSize (Circuit.relabel f left) +
           syntaxSize (Circuit.relabel f right) + 1 =
         syntaxSize left + syntaxSize right + 1
       rw [ihl, ihr]
-  | .mul left right ihl ihr =>
+  | mul left right ihl ihr =>
       change syntaxSize (Circuit.relabel f left) +
           syntaxSize (Circuit.relabel f right) + 1 =
         syntaxSize left + syntaxSize right + 1
       rw [ihl, ihr]
-  | .neg p ih =>
+  | neg p ih =>
       change syntaxSize (Circuit.relabel f p) + 1 = syntaxSize p + 1
       rw [ih]
-  | .scale r p ih =>
+  | scale r p ih =>
       change syntaxSize (Circuit.relabel f p) + 1 = syntaxSize p + 1
       rw [ih]
-  | .fork left right ihl ihr =>
+  | fork left right ihl ihr =>
       change syntaxSize (Circuit.relabel f left) +
           syntaxSize (Circuit.relabel f right) + 1 =
         syntaxSize left + syntaxSize right + 1
       rw [ihl, ihr]
-  | .bind producer body ihp ihb =>
+  | bind producer body ihp ihb =>
       change syntaxSize (Circuit.relabel f producer) +
           syntaxSize (Circuit.relabel (Sum.map f id) body) + 1 =
         syntaxSize producer + syntaxSize body + 1
@@ -617,7 +618,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       rw [gateValues_mapChain]
       rw [AffineForm.eval_substitute, hx]
       rfl
-  termination_by c => syntaxSize c
+  termination_by syntaxSize c
   decreasing_by
     simp [syntaxSize_relabel, syntaxSize]
     omega
