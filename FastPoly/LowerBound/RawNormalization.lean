@@ -361,7 +361,8 @@ noncomputable def mapChain {R : Type u} [CommRing R]
       simpa only [hz] using hs
   | @snoc k previous left right output ih =>
       simp only [mapChain, NChain.eval, gateValues_mapChain]
-      rw [AffineForm.eval_substitute]
+      rw [AffineForm.eval_substitute, AffineForm.eval_substitute,
+        AffineForm.eval_substitute]
       rw [NChain.addCases_assoc]
 
 noncomputable def sumEncode {d m : ℕ} : Sum (Fin d) (Fin m) → Fin (d + m)
@@ -473,56 +474,59 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
   | mul left right =>
       obtain ⟨n, hl⟩ := normalize left
       obtain ⟨k, hr⟩ := normalize right
-      refine ⟨n + k + 1, Block.mk
-        (.snoc (NChain.append hl.chain hr.chain)
+      let chain : NChain R d (n + k + 1) :=
+        .snoc (NChain.append hl.chain hr.chain)
           (AffineForm.leftEmbed (k := k) (hl.outputs 0))
           (AffineForm.rightEmbed (n := n) (hr.outputs 0))
-          (AffineForm.zero (R := R) (d := d)))
-        (fun _ => AffineForm.newGate) ?_ (by
-          simp [Circuit.gates, hl.multiplications_eq, hr.multiplications_eq])⟩
+          (AffineForm.zero (R := R) (d := d))
+      let outs : Fin 1 → AffineForm R d (n + k + 1) :=
+        fun _ => AffineForm.newGate
+      refine ⟨n + k + 1, Block.mk chain outs ?_ (by
+        simp [Circuit.gates, hl.multiplications_eq, hr.multiplications_eq])⟩
       intro env
       funext i
-      simp [Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
+      simp [outs, chain, Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
         AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, AffineForm.newGate,
         AffineForm.eval, Fin.sum_univ_succ]
   | neg p =>
       obtain ⟨n, hp⟩ := normalize p
-      refine ⟨n, { chain := hp.chain, outputs := fun _ => AffineForm.neg (hp.outputs 0),
-        eval_eq := ?_, multiplications_eq := by
-          simpa [Circuit.gates] using hp.multiplications_eq }⟩
+      let outs : Fin 1 → AffineForm R d n := fun _ => AffineForm.neg (hp.outputs 0)
+      refine ⟨n, Block.mk hp.chain outs ?_ (by
+        simpa [Circuit.gates] using hp.multiplications_eq)⟩
       intro env
       funext i
-      simp [Circuit.eval, hp.eval_eq, AffineForm.eval_neg]
+      simp [outs, Circuit.eval, hp.eval_eq, AffineForm.eval_neg]
   | scale r p =>
       obtain ⟨n, hp⟩ := normalize p
-      refine ⟨n, { chain := hp.chain, outputs := fun _ =>
-          AffineForm.scale r (hp.outputs 0), eval_eq := ?_, multiplications_eq := by
-          simpa [Circuit.gates] using hp.multiplications_eq }⟩
+      let outs : Fin 1 → AffineForm R d n := fun _ => AffineForm.scale r (hp.outputs 0)
+      refine ⟨n, Block.mk hp.chain outs ?_ (by
+        simpa [Circuit.gates] using hp.multiplications_eq)⟩
       intro env
       funext i
-      simp [Circuit.eval, hp.eval_eq, AffineForm.eval_scale]
+      simp [outs, Circuit.eval, hp.eval_eq, AffineForm.eval_scale]
   | fork left right =>
       obtain ⟨n, hl⟩ := normalize left
       obtain ⟨k, hr⟩ := normalize right
-      refine ⟨n + k, Block.mk
-        (NChain.replaceOutput (NChain.append hl.chain hr.chain)
-          (AffineForm.zero (R := R) (d := d)))
-        (Fin.addCases
+      let chain : NChain R d (n + k) :=
+        NChain.replaceOutput (NChain.append hl.chain hr.chain)
+          (AffineForm.zero (R := R) (d := d))
+      let outs := Fin.addCases
           (fun i => AffineForm.leftEmbed (k := k) (hl.outputs i))
-          (fun j => AffineForm.rightEmbed (n := n) (hr.outputs j))) ?_ (by
-            simp [Circuit.gates, hl.multiplications_eq, hr.multiplications_eq])⟩
+          (fun j => AffineForm.rightEmbed (n := n) (hr.outputs j))
+      refine ⟨n + k, Block.mk chain outs ?_ (by
+        simp [Circuit.gates, hl.multiplications_eq, hr.multiplications_eq])⟩
       intro env
       funext i
       refine Fin.addCases ?_ ?_ i <;>
-        simp [Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
+        simp [outs, chain, Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
           AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed]
   | bind producer body =>
       obtain ⟨n, hp⟩ := normalize producer
       let encoded := Circuit.relabel sumEncode body
       obtain ⟨k, hb⟩ := normalize encoded
       let x := inputForms hp.outputs
-      refine ⟨n + k, Block.mk (mapChain hp.chain hb.chain x)
-        (fun i => AffineForm.substitute (hb.outputs i) x) ?_ (by
+      let outs := fun i => AffineForm.substitute (hb.outputs i) x
+      refine ⟨n + k, Block.mk (mapChain hp.chain hb.chain x) outs ?_ (by
           have hrel : (Circuit.relabel sumEncode body).gates.multiplications =
               body.gates.multiplications := by
             exact congrArg GateCount.multiplications
