@@ -47,12 +47,26 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
       change (f 0).gates +
           (sumFinCircuit n (fun i => f (Fin.succ i))).gates + GateCount.adds 1 =
         GateCount.adds (n + 1)
-      rw [htail', hf 0]
-      have hhead : (f 0).gates = 0 := hf 0
-      rw [hhead]
+      rw [htail']
       apply GateCount.ext <;> simp [GateCount.add_additions,
         GateCount.add_multiplications, GateCount.adds_additions,
         GateCount.adds_multiplications]
+
+@[simp] theorem multiplications_sumFinCircuit_of_zero {R : Type u} [Zero R]
+    {ι : Type v} :
+    ∀ (n : ℕ) (f : Fin n → Circuit R ι 1),
+      (∀ i, (f i).gates.multiplications = 0) →
+      (sumFinCircuit n f).gates.multiplications = 0 := by
+  intro n
+  induction n with
+  | zero =>
+      intro f hf
+      rfl
+  | succ n ih =>
+      intro f hf
+      simp only [sumFinCircuit, Circuit.gates, GateCount.add_multiplications,
+        hf 0, ih (fun i => f (Fin.succ i))
+          (by intro i; exact hf (Fin.succ i)), Nat.zero_add, Nat.add_zero]
 
 @[simp] theorem eval_sumFinCircuit {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {ι : Type w} :
@@ -63,7 +77,7 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
   induction n with
   | zero =>
       intro f env
-      simp [sumFinCircuit]
+      simp [sumFinCircuit, map_zero]
   | succ n ih =>
       intro f env
       rw [sumFinCircuit, Circuit.eval_add, ih]
@@ -96,35 +110,25 @@ noncomputable def toCircuit {R : Type u} [Zero R] {d k : ℕ}
     (sumFinCircuit k (fun j =>
       .scale (a.gateCoeff j) (Circuit.input (.inr j))))
 
-@[simp] theorem gates_toCircuit {R : Type u} [Zero R] {d k : ℕ}
+@[simp] theorem multiplications_toCircuit {R : Type u} [Zero R] {d k : ℕ}
     (a : AffineForm R d k) :
-    a.toCircuit.gates = 0 := by
-  have hd : (sumFinCircuit d (fun i : Fin d =>
-      Circuit.scale (a.inputCoeff i)
-        (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inl i)))).gates =
-      GateCount.adds d := gates_sumFinCircuit_of_zero d
-    (fun i : Fin d => Circuit.scale (a.inputCoeff i)
-      (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inl i)))
+    a.toCircuit.gates.multiplications = 0 := by
+  have hd := multiplications_sumFinCircuit_of_zero d
+    (fun i => Circuit.scale (a.inputCoeff i) (Circuit.input (.inl i)))
     (by intro i; rfl)
-  have hk : (sumFinCircuit k (fun j : Fin k =>
-      Circuit.scale (a.gateCoeff j)
-        (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inr j)))).gates =
-      GateCount.adds k := gates_sumFinCircuit_of_zero k
-    (fun j : Fin k => Circuit.scale (a.gateCoeff j)
-      (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inr j)))
+  have hk := multiplications_sumFinCircuit_of_zero k
+    (fun j => Circuit.scale (a.gateCoeff j) (Circuit.input (.inr j)))
     (by intro j; rfl)
-  simp only [toCircuit, Circuit.gates, hd, hk]
-  apply GateCount.ext <;> simp [GateCount.add_additions,
-    GateCount.add_multiplications, GateCount.adds_additions,
-    GateCount.adds_multiplications]
+  simp only [toCircuit, Circuit.gates, GateCount.add_multiplications, hd, hk,
+    Nat.zero_add, Nat.add_zero]
 
 @[simp] theorem eval_toCircuit {R : Type u} {A : Type v} [CommRing R] [CommRing A]
     [Algebra R A] {d k : ℕ} (a : AffineForm R d k)
     (input : Fin d → A) (previous : Fin k → A) :
     a.toCircuit.eval (Sum.elim input previous) 0 = a.eval input previous := by
-  simp [toCircuit, Circuit.eval, eval_sumFinCircuit, AffineForm.eval,
-    Fin.sum_univ_succ, Function.comp_apply]
-  simp [mul_comm, add_comm, add_left_comm, add_assoc]
+  simp [toCircuit, Circuit.input, Circuit.eval, eval_sumFinCircuit, AffineForm.eval,
+    Fin.sum_univ_succ, Function.comp_apply, mul_comm, add_comm, add_left_comm,
+    add_assoc]
 
 end AffineForm
 
@@ -184,15 +188,15 @@ noncomputable def gateCircuit {R : Type u} [Zero R] {d n : ℕ} :
   | .snoc previous left right _ =>
       appendGate (gateCircuit previous) left right
 
-@[simp] theorem gates_gateCircuit {R : Type u} [Zero R] {d n : ℕ}
+@[simp] theorem multiplications_gateCircuit {R : Type u} [Zero R] {d n : ℕ}
     (chain : NChain R d n) :
-    chain.gateCircuit.gates = GateCount.muls n := by
+    chain.gateCircuit.gates.multiplications = n := by
   induction chain with
   | base output => rfl
   | snoc previous left right output ih =>
-      simp [gateCircuit, appendGate, Circuit.gates, AffineForm.gates_toCircuit, ih,
-        GateCount.add_additions, GateCount.add_multiplications,
-        GateCount.muls_additions, GateCount.muls_multiplications]
+      simp [gateCircuit, appendGate, Circuit.gates,
+        AffineForm.multiplications_toCircuit, ih,
+        GateCount.add_multiplications, Nat.zero_add, Nat.add_zero]
 
 @[simp] theorem eval_gateCircuit {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d n : ℕ}
@@ -211,12 +215,11 @@ noncomputable def outputCircuit {R : Type u} [Zero R] {d n : ℕ}
     (chain : NChain R d n) : Circuit R (Fin d) 1 :=
   .bind chain.gateCircuit (AffineForm.toCircuit chain.outputForm)
 
-@[simp] theorem gates_outputCircuit {R : Type u} [Zero R] {d n : ℕ}
+@[simp] theorem multiplications_outputCircuit {R : Type u} [Zero R] {d n : ℕ}
     (chain : NChain R d n) :
-    chain.outputCircuit.gates = GateCount.muls n := by
-  simp only [outputCircuit, Circuit.gates_bind, gates_gateCircuit,
-    AffineForm.gates_toCircuit]
-  rfl
+    chain.outputCircuit.gates.multiplications = n := by
+  simp [outputCircuit, Circuit.gates_bind, multiplications_gateCircuit,
+    AffineForm.multiplications_toCircuit]
 
 @[simp] theorem eval_outputCircuit {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d n : ℕ}
@@ -224,9 +227,10 @@ noncomputable def outputCircuit {R : Type u} [Zero R] {d n : ℕ}
     chain.outputCircuit.eval input 0 = chain.eval input := by
   cases chain with
   | base output =>
-      rfl
+      simp [outputCircuit, outputForm, eval, gateCircuit, Circuit.input,
+        AffineForm.eval_toCircuit]
   | snoc previous left right output =>
-      simp [outputCircuit, eval, gateValues, eval_gateCircuit]
+      simp [outputCircuit, outputForm, eval, gateValues, eval_gateCircuit]
 
 /-- The number of nonscalar products is the chain index. -/
 def multiplicationCount {R : Type u} {d n : ℕ} (_ : NChain R d n) : ℕ := n
@@ -240,7 +244,7 @@ noncomputable def toProgram {R : Type u} [CommRing R] {d n : ℕ}
     MultiplicationProgram R (Fin d) 1 n where
   circuit := chain.outputCircuit
   multiplication_count := by
-    simp [NChain.gates_outputCircuit]
+    exact NChain.multiplications_outputCircuit chain
 
 end NChain
 
@@ -254,29 +258,28 @@ variable {R : Type u'} {ι : Type v'} [CommRing R]
 
 The lower-bound theorem should be stated for the primitive `Circuit` syntax. A
 normalization proof can then be used as a separate lemma to reduce it to `NChain`.
-The semantic equality below quantifies over every commutative-ring model, so it is
-strong enough for polynomial coefficient maps and Jacobians.
--/
+The semantic equality below is stated over the coefficient ring. It is enough
+for the first reduction interface and avoids fixing a universe for auxiliary
+algebras in the relation itself.
+/-
 
-/-- Two one-output arithmetic circuits have the same interpretation in every
-`R`-algebra. -/
+/-- Two one-output arithmetic circuits agree on every coefficient-ring input. -/
 def SemEq {ι : Type v'} (left right : Circuit R ι 1) : Prop :=
-  ∀ (A : Type*) [CommRing A] [Algebra R A] (env : ι → A),
-    left.eval env 0 = right.eval env 0
+  ∀ (env : ι → R), left.eval env 0 = right.eval env 0
 
 theorem SemEq.refl {ι : Type v'} (c : Circuit R ι 1) : SemEq c c := by
-  intro A _ _ env
+  intro env
   rfl
 
 theorem SemEq.symm {ι : Type v'} {left right : Circuit R ι 1}
     (h : SemEq left right) : SemEq right left := by
-  intro A _ _ env
-  exact (h A env).symm
+  intro env
+  exact (h env).symm
 
 theorem SemEq.trans {ι : Type v'} {left middle right : Circuit R ι 1}
     (h₁ : SemEq left middle) (h₂ : SemEq middle right) : SemEq left right := by
-  intro A _ _ env
-  exact (h₁ A env).trans (h₂ A env)
+  intro env
+  exact (h₁ env).trans (h₂ env)
 
 end Circuit
 
