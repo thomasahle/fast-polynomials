@@ -295,27 +295,6 @@ theorem SemEq.trans {ι : Type v'} {left middle right : Circuit R ι 1}
 
 end Circuit
 
-/-! ### Why a chain normalization theorem is sufficient
-
-This is the logical reduction used by the eventual lower bound.  The missing
-mathematical work is the `normalize` hypothesis, which should be proved by
-induction on the primitive `Circuit` syntax.  Keeping this interface separate
-prevents a coefficient-map theorem from silently assuming chain normal form.
--/
-
-theorem property_of_chain_normalization
-    {R : Type u} [CommRing R] {d n : ℕ}
-    (P : Circuit R (Fin d) 1 → Prop)
-    (hChain : ∀ chain : NChain R d n, P chain.outputCircuit)
-    (hInvariant : ∀ {left right : Circuit R (Fin d) 1},
-      Circuit.SemEq left right → P right → P left)
-    (hNormalize : ∀ program : MultiplicationProgram R (Fin d) 1 n,
-      ∃ chain : NChain R d n, Circuit.SemEq program.circuit chain.outputCircuit) :
-    ∀ program : MultiplicationProgram R (Fin d) 1 n, P program.circuit := by
-  intro program
-  obtain ⟨chain, hEq⟩ := hNormalize program
-  exact hInvariant hEq (hChain chain)
-
 theorem nchain_normalizes_to_itself
     {R : Type u} [CommRing R] {d n : ℕ} (chain : NChain R d n) :
     ∃ chain' : NChain R d n, Circuit.SemEq chain.outputCircuit chain'.outputCircuit :=
