@@ -567,7 +567,6 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       have hleft := congrFun (hl.eval_eq env) 0
       have hright := congrFun (hr.eval_eq env) 0
       rw [hleft, hright]
-      rfl
   | .neg p => by
       obtain ⟨n, hp⟩ := normalize p
       let outs : Fin 1 → AffineForm R d n := fun _ => AffineForm.neg (hp.outputs 0)
