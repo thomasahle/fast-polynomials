@@ -72,15 +72,15 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
     [CommRing R] [CommRing A] [Algebra R A] {ι : Type w} :
     ∀ (n : ℕ) (f : Fin n → Circuit R ι 1) (env : ι → A),
       (sumFinCircuit n f).eval env 0 =
-        algebraMap R A 0 + ∑ i, (f i).eval env 0 := by
+        algebraMap R A (Zero.zero) + ∑ i, (f i).eval env 0 := by
   intro n
   induction n with
   | zero =>
       intro f env
       change algebraMap R A (Zero.zero) =
-        algebraMap R A 0 + ∑ i : Fin 0, (f i).eval env 0
+        algebraMap R A (Zero.zero) + ∑ i : Fin 0, (f i).eval env 0
       rw [Finset.sum_eq_zero (fun i => Fin.elim0 i), add_zero]
-      exact map_zero (algebraMap R A)
+      rfl
   | succ n ih =>
       intro f env
       rw [sumFinCircuit, Circuit.eval_add, ih]
@@ -131,7 +131,7 @@ noncomputable def toCircuit {R : Type u} [Zero R] {d k : ℕ}
         (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inr j)))
     (by intro j; rfl)
   simp only [toCircuit, Circuit.gates, GateCount.add_multiplications,
-    GateCount.adds_multiplications, hd, hk,
+    GateCount.adds_multiplications, GateCount.zero_multiplications, hd, hk,
     Nat.zero_add, Nat.add_zero]
 
 @[simp] theorem eval_toCircuit {R : Type u} {A : Type v} [CommRing R] [CommRing A]
