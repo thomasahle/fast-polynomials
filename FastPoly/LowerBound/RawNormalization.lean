@@ -1,3 +1,4 @@
+import Mathlib
 import FastPoly.LowerBound.NChain
 
 namespace FastPoly.LowerBound
@@ -116,7 +117,7 @@ noncomputable def rightEmbed {R : Type u} [OfNat R 0] {d n k : ℕ}
   classical
   simp [rightEmbed, eval, Fin.sum_univ_add]
 
-noncomputable def substitute {R : Type u} [OfNat R 0] [Add R] [Mul R]
+noncomputable def substitute {R : Type u} [OfNat R 0] [AddCommMonoid R] [Mul R]
     {d e n k : ℕ} (a : AffineForm R e k)
     (x : Fin e → AffineForm R d n) : AffineForm R d (n + k) where
   constant := a.constant + ∑ j, a.inputCoeff j * (x j).constant
@@ -150,10 +151,10 @@ noncomputable def replaceOutput {R : Type u} [OfNat R 0] {d n : ℕ} :
   | .snoc previous left right _, a => .snoc previous left right a
 
 noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
-    (prefix : NChain R d n) : NChain R d k → NChain R d (n + k)
-  | .base output => replaceOutput prefix (leftEmbed output)
+    (pre : NChain R d n) : NChain R d k → NChain R d (n + k)
+  | .base output => replaceOutput pre (leftEmbed output)
   | .snoc previous left right output =>
-      .snoc (append prefix previous) (rightEmbed left) (rightEmbed right) (rightEmbed output)
+      .snoc (append pre previous) (rightEmbed left) (rightEmbed right) (rightEmbed output)
 
 @[simp] theorem gateValues_replaceOutput {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d n : ℕ}
@@ -165,10 +166,10 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
 
 @[simp] theorem gateValues_append {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d n k : ℕ}
-    (prefix : NChain R d n) (suffix : NChain R d k) (input : Fin d → A) :
-    (append prefix suffix).gateValues input =
-      Fin.addCases (prefix.gateValues input) (suffix.gateValues input) := by
-  induction suffix generalizing prefix with
+    (pre : NChain R d n) (suffix : NChain R d k) (input : Fin d → A) :
+    (append pre suffix).gateValues input =
+      Fin.addCases (pre.gateValues input) (suffix.gateValues input) := by
+  induction suffix generalizing pre with
   | base output =>
       funext i
       simpa [append, gateValues_replaceOutput] using (Fin.addCases_left _ _ i)
@@ -190,9 +191,9 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
 
 @[simp] theorem eval_append {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] {d n k : ℕ} [Algebra R A]
-    (prefix : NChain R d n) (suffix : NChain R d k) (input : Fin d → A) :
-    (append prefix suffix).eval input = suffix.eval input := by
-  induction suffix generalizing prefix with
+    (pre : NChain R d n) (suffix : NChain R d k) (input : Fin d → A) :
+    (append pre suffix).eval input = suffix.eval input := by
+  induction suffix generalizing pre with
   | base output =>
       simp [append, eval_replaceOutput, AffineForm.eval_leftEmbed]
   | @snoc k previous left right output ih =>
@@ -206,26 +207,26 @@ open AffineForm
 
 /-! Appending a chain after substituting its external inputs.  This is the
 operation needed for the body of a raw `Circuit.bind`: producer outputs are
-affine forms over the prefix chain, while the body products are appended in
+affine forms over the pre chain, while the body products are appended in
 the right-hand block of the resulting chain. -/
 
 noncomputable def appendSubstitute {R : Type u} [OfNat R 0]
-    {d e n k : ℕ} (prefix : NChain R d n) (suffix : NChain R e k)
+    {d e n k : ℕ} (pre : NChain R d n) (suffix : NChain R e k)
     (x : Fin e → AffineForm R d n) : NChain R d (n + k) :=
   match suffix with
-  | .base output => replaceOutput prefix (substitute output x)
+  | .base output => replaceOutput pre (substitute output x)
   | .snoc previous left right output =>
-      .snoc (appendSubstitute prefix previous x)
+      .snoc (appendSubstitute pre previous x)
         (substitute left x) (substitute right x) (substitute output x)
 
 @[simp] theorem gateValues_appendSubstitute {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d e n k : ℕ}
-    (prefix : NChain R d n) (suffix : NChain R e k)
+    (pre : NChain R d n) (suffix : NChain R e k)
     (x : Fin e → AffineForm R d n) (input : Fin d → A) :
-    (appendSubstitute prefix suffix x).gateValues input =
-      Fin.addCases (prefix.gateValues input)
-        (suffix.gateValues (fun j => (x j).eval input (prefix.gateValues input))) := by
-  induction suffix generalizing prefix with
+    (appendSubstitute pre suffix x).gateValues input =
+      Fin.addCases (pre.gateValues input)
+        (suffix.gateValues (fun j => (x j).eval input (pre.gateValues input))) := by
+  induction suffix generalizing pre with
   | base output =>
       funext i
       simpa [appendSubstitute, gateValues_replaceOutput] using
@@ -240,11 +241,11 @@ noncomputable def appendSubstitute {R : Type u} [OfNat R 0]
 
 @[simp] theorem eval_appendSubstitute {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d e n k : ℕ}
-    (prefix : NChain R d n) (suffix : NChain R e k)
+    (pre : NChain R d n) (suffix : NChain R e k)
     (x : Fin e → AffineForm R d n) (input : Fin d → A) :
-    (appendSubstitute prefix suffix x).eval input =
-      suffix.eval (fun j => (x j).eval input (prefix.gateValues input)) := by
-  induction suffix generalizing prefix with
+    (appendSubstitute pre suffix x).eval input =
+      suffix.eval (fun j => (x j).eval input (pre.gateValues input)) := by
+  induction suffix generalizing pre with
   | base output =>
       simp [appendSubstitute, eval_replaceOutput, AffineForm.eval_substitute]
   | @snoc k previous left right output ih =>
@@ -300,21 +301,21 @@ noncomputable def inputForms {R : Type u} [CommRing R] {d m n : ℕ}
   Fin.addCases (fun i => AffineForm.input i) outputs
 
 noncomputable def mapChain {R : Type u} [CommRing R]
-    {d e n k : ℕ} (prefix : NChain R d n) :
+    {d e n k : ℕ} (pre : NChain R d n) :
     NChain R e k → (Fin e → AffineForm R d n) → NChain R d (n + k)
-  | .base output, x => NChain.replaceOutput prefix (AffineForm.substitute output x)
+  | .base output, x => NChain.replaceOutput pre (AffineForm.substitute output x)
   | .snoc previous left right output, x =>
-      .snoc (mapChain prefix previous x)
+      .snoc (mapChain pre previous x)
         (AffineForm.substitute left x) (AffineForm.substitute right x)
         (AffineForm.substitute output x)
 
 @[simp] theorem gateValues_mapChain {R : Type u} [CommRing R]
-    {d e n k : ℕ} (prefix : NChain R d n) (body : NChain R e k)
+    {d e n k : ℕ} (pre : NChain R d n) (body : NChain R e k)
     (x : Fin e → AffineForm R d n) (env : Fin d → R) :
-    (mapChain prefix body x).gateValues env =
-      Fin.addCases (prefix.gateValues env)
-        (body.gateValues (fun j => (x j).eval env (prefix.gateValues env))) := by
-  induction body generalizing prefix with
+    (mapChain pre body x).gateValues env =
+      Fin.addCases (pre.gateValues env)
+        (body.gateValues (fun j => (x j).eval env (pre.gateValues env))) := by
+  induction body generalizing pre with
   | base output =>
       funext i
       simpa [mapChain, NChain.gateValues_replaceOutput] using
@@ -328,11 +329,11 @@ noncomputable def mapChain {R : Type u} [CommRing R]
           simp [mapChain, gateValues, ih, AffineForm.eval_substitute]
 
 @[simp] theorem eval_mapChain {R : Type u} [CommRing R]
-    {d e n k : ℕ} (prefix : NChain R d n) (body : NChain R e k)
+    {d e n k : ℕ} (pre : NChain R d n) (body : NChain R e k)
     (x : Fin e → AffineForm R d n) (env : Fin d → R) :
-    (mapChain prefix body x).eval env =
-      body.eval (fun j => (x j).eval env (prefix.gateValues env)) := by
-  induction body generalizing prefix with
+    (mapChain pre body x).eval env =
+      body.eval (fun j => (x j).eval env (pre.gateValues env)) := by
+  induction body generalizing pre with
   | base output =>
       simp [mapChain, NChain.eval_replaceOutput, AffineForm.eval_substitute]
   | @snoc k previous left right output ih =>
@@ -354,7 +355,7 @@ noncomputable def sumEncode {d m : ℕ} : Sum (Fin d) (Fin m) → Fin (d + m)
     (fun i => Fin.addCases env values (sumEncode i)) =
       Sum.elim env values := by
   funext i
-  cases i <;> rfl
+  cases i <;> simp [sumEncode]
 
 @[simp] theorem eval_relabel_sumEncode {R : Type u} [CommRing R]
     {d m o : ℕ} (body : Circuit R (Sum (Fin d) (Fin m)) o)
@@ -556,10 +557,10 @@ noncomputable def shiftSuffix {R : Type u} [OfNat R 0] {d n m k : ℕ}
 @[simp] theorem eval_shiftSuffix {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d n m k : ℕ}
     (a : AffineForm R d (n + k)) (input : Fin d → A)
-    (prefix : Fin n → A) (middle : Fin m → A) (suffix : Fin k → A) :
+    (pre : Fin n → A) (middle : Fin m → A) (suffix : Fin k → A) :
     (shiftSuffix (m := m) a).eval input
-        (Fin.addCases (Fin.addCases prefix middle) suffix) =
-      a.eval input (Fin.addCases prefix suffix) := by
+        (Fin.addCases (Fin.addCases pre middle) suffix) =
+      a.eval input (Fin.addCases pre suffix) := by
   classical
   simp [shiftSuffix, eval, Fin.sum_univ_add]
 
