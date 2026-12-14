@@ -58,37 +58,37 @@ noncomputable def scale {R : Type u} [Mul R] {d k : ℕ}
   simp [const, eval]
 
 @[simp] theorem eval_input {R : Type u} {A : Type v} [CommRing R] [CommRing A]
-    [Algebra R A] {d k : ℕ} (i : Fin d) (input : Fin d → A) (previous : Fin k → A) :
-    (input i : AffineForm R d k).eval input previous = input i := by
+    [Algebra R A] {d k : ℕ} (i : Fin d) (env : Fin d → A) (previous : Fin k → A) :
+    (AffineForm.input i : AffineForm R d k).eval env previous = env i := by
   classical
-  simp [input, eval]
+  simp [AffineForm.input, eval]
 
 @[simp] theorem eval_add {R : Type u} {A : Type v} [CommRing R] [CommRing A]
     [Algebra R A] {d k : ℕ} (a b : AffineForm R d k) (input : Fin d → A)
     (previous : Fin k → A) :
     (add a b).eval input previous = a.eval input previous + b.eval input previous := by
-  simp only [add, eval, map_add, Finset.sum_add_distrib]
-  ac_rfl
+  simp only [add, eval, map_add, add_mul, Finset.sum_add_distrib]
+  ring
 
 @[simp] theorem eval_sub {R : Type u} {A : Type v} [CommRing R] [CommRing A]
     [Algebra R A] {d k : ℕ} (a b : AffineForm R d k) (input : Fin d → A)
     (previous : Fin k → A) :
     (sub a b).eval input previous = a.eval input previous - b.eval input previous := by
-  simp only [sub, eval, map_sub, Finset.sum_sub_distrib]
+  simp only [sub, eval, map_sub, sub_mul, Finset.sum_sub_distrib]
   ring
 
 @[simp] theorem eval_neg {R : Type u} {A : Type v} [CommRing R] [CommRing A]
     [Algebra R A] {d k : ℕ} (a : AffineForm R d k) (input : Fin d → A)
     (previous : Fin k → A) :
     (neg a).eval input previous = -a.eval input previous := by
-  simp only [neg, eval, map_neg, Finset.sum_neg_distrib]
+  simp only [neg, eval, map_neg, neg_mul, Finset.sum_neg_distrib]
   ring
 
 @[simp] theorem eval_scale {R : Type u} {A : Type v} [CommRing R] [CommRing A]
     [Algebra R A] {d k : ℕ} (r : R) (a : AffineForm R d k) (input : Fin d → A)
     (previous : Fin k → A) :
     (scale r a).eval input previous = algebraMap R A r * a.eval input previous := by
-  simp only [scale, eval, map_mul, Finset.mul_sum]
+  simp only [scale, eval, map_mul, Finset.mul_sum, mul_add]
   ring
 
 noncomputable def leftEmbed {R : Type u} [OfNat R 0] {d n k : ℕ}
@@ -133,7 +133,7 @@ noncomputable def substitute {R : Type u} [OfNat R 0] [AddCommMonoid R] [Mul R]
     (substitute a x).eval input (Fin.addCases old new) =
       a.eval (fun j => (x j).eval input old) new := by
   classical
-  simp only [substitute, eval, Fin.sum_univ_add, map_add, map_mul,
+  simp only [substitute, eval, Fin.sum_univ_add, map_add, map_mul, map_sum,
     Finset.sum_add_distrib, Finset.mul_sum, Finset.sum_mul]
   ring
 
@@ -152,9 +152,10 @@ noncomputable def replaceOutput {R : Type u} [OfNat R 0] {d n : ℕ} :
 
 noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
     (pre : NChain R d n) : NChain R d k → NChain R d (n + k)
-  | .base output => replaceOutput pre (leftEmbed output)
+  | .base output => replaceOutput pre (AffineForm.leftEmbed (k := n) output)
   | .snoc previous left right output =>
-      .snoc (append pre previous) (rightEmbed left) (rightEmbed right) (rightEmbed output)
+      .snoc (append pre previous) (AffineForm.rightEmbed (n := n) left)
+        (AffineForm.rightEmbed (n := n) right) (AffineForm.rightEmbed (n := n) output)
 
 @[simp] theorem gateValues_replaceOutput {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d n : ℕ}
@@ -172,7 +173,7 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
   induction suffix generalizing pre with
   | base output =>
       funext i
-      simpa [append, gateValues_replaceOutput] using (Fin.addCases_left _ _ i)
+      simpa [append, gateValues_replaceOutput] using (Fin.addCases_left i)
   | @snoc k previous left right output ih =>
       funext i
       refine Fin.addCases ?_ ?_ i
@@ -201,58 +202,6 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
 
 end FastPoly.LowerBound.NChain
 
-namespace FastPoly.LowerBound.NChain
-
-open AffineForm
-
-/-! Appending a chain after substituting its external inputs.  This is the
-operation needed for the body of a raw `Circuit.bind`: producer outputs are
-affine forms over the pre chain, while the body products are appended in
-the right-hand block of the resulting chain. -/
-
-noncomputable def appendSubstitute {R : Type u} [OfNat R 0]
-    {d e n k : ℕ} (pre : NChain R d n) (suffix : NChain R e k)
-    (x : Fin e → AffineForm R d n) : NChain R d (n + k) :=
-  match suffix with
-  | .base output => replaceOutput pre (substitute output x)
-  | .snoc previous left right output =>
-      .snoc (appendSubstitute pre previous x)
-        (substitute left x) (substitute right x) (substitute output x)
-
-@[simp] theorem gateValues_appendSubstitute {R : Type u} {A : Type v}
-    [CommRing R] [CommRing A] [Algebra R A] {d e n k : ℕ}
-    (pre : NChain R d n) (suffix : NChain R e k)
-    (x : Fin e → AffineForm R d n) (input : Fin d → A) :
-    (appendSubstitute pre suffix x).gateValues input =
-      Fin.addCases (pre.gateValues input)
-        (suffix.gateValues (fun j => (x j).eval input (pre.gateValues input))) := by
-  induction suffix generalizing pre with
-  | base output =>
-      funext i
-      simpa [appendSubstitute, gateValues_replaceOutput] using
-        (Fin.addCases_left _ _ i)
-  | @snoc k previous left right output ih =>
-      funext i
-      refine Fin.addCases ?_ ?_ i
-      · simp [appendSubstitute, gateValues, ih, AffineForm.eval_substitute]
-      · intro j
-        refine Fin.addCases ?_ ?_ j <;>
-          simp [appendSubstitute, gateValues, ih, AffineForm.eval_substitute]
-
-@[simp] theorem eval_appendSubstitute {R : Type u} {A : Type v}
-    [CommRing R] [CommRing A] [Algebra R A] {d e n k : ℕ}
-    (pre : NChain R d n) (suffix : NChain R e k)
-    (x : Fin e → AffineForm R d n) (input : Fin d → A) :
-    (appendSubstitute pre suffix x).eval input =
-      suffix.eval (fun j => (x j).eval input (pre.gateValues input)) := by
-  induction suffix generalizing pre with
-  | base output =>
-      simp [appendSubstitute, eval_replaceOutput, AffineForm.eval_substitute]
-  | @snoc k previous left right output ih =>
-      simp [appendSubstitute, eval, gateValues_appendSubstitute,
-        AffineForm.eval_substitute, ih]
-
-end FastPoly.LowerBound.NChain
 
 namespace FastPoly.LowerBound
 open FastPoly.Cost
@@ -287,8 +236,8 @@ namespace FastPoly.LowerBound
 open FastPoly.Cost
 open AffineForm
 
-structure Block {R : Type u} [CommRing R] {d m n : ℕ}
-    (c : Circuit R (Fin d) m) where
+structure Block {R : Type u} [CommRing R] {d m : ℕ}
+    (c : Circuit R (Fin d) m) (n : ℕ) where
   chain : NChain R d n
   outputs : Fin m → AffineForm R d n
   eval_eq : ∀ (env : Fin d → R),
@@ -319,14 +268,14 @@ noncomputable def mapChain {R : Type u} [CommRing R]
   | base output =>
       funext i
       simpa [mapChain, NChain.gateValues_replaceOutput] using
-        (Fin.addCases_left _ _ i)
+        (Fin.addCases_left i)
   | @snoc k previous left right output ih =>
       funext i
       refine Fin.addCases ?_ ?_ i
-      · simp [mapChain, gateValues, ih]
+      · simp [mapChain, NChain.gateValues, ih]
       · intro j
         refine Fin.addCases ?_ ?_ j <;>
-          simp [mapChain, gateValues, ih, AffineForm.eval_substitute]
+          simp [mapChain, NChain.gateValues, ih, AffineForm.eval_substitute]
 
 @[simp] theorem eval_mapChain {R : Type u} [CommRing R]
     {d e n k : ℕ} (pre : NChain R d n) (body : NChain R e k)
@@ -355,7 +304,9 @@ noncomputable def sumEncode {d m : ℕ} : Sum (Fin d) (Fin m) → Fin (d + m)
     (fun i => Fin.addCases env values (sumEncode i)) =
       Sum.elim env values := by
   funext i
-  cases i <;> simp [sumEncode]
+  cases i with
+  | inl j => simp [sumEncode]
+  | inr j => simp [sumEncode]
 
 @[simp] theorem eval_relabel_sumEncode {R : Type u} [CommRing R]
     {d m o : ℕ} (body : Circuit R (Sum (Fin d) (Fin m)) o)
@@ -380,7 +331,17 @@ def syntaxSize {R : Type u} {ι : Type v} : {m : ℕ} → Circuit R ι m → ℕ
 theorem syntaxSize_relabel {R : Type u} {ι : Type v} {m : ℕ}
     (c : Circuit R ι m) {κ : Type w} (f : ι → κ) :
     syntaxSize (Circuit.relabel f c) = syntaxSize c := by
-  induction c with <;> simp [Circuit.relabel, syntaxSize, *]
+  induction c with
+  | wire g => rfl
+  | const r => rfl
+  | add left right ihl ihr => simp [Circuit.relabel, syntaxSize, ihl, ihr]
+  | sub left right ihl ihr => simp [Circuit.relabel, syntaxSize, ihl, ihr]
+  | mul left right ihl ihr => simp [Circuit.relabel, syntaxSize, ihl, ihr]
+  | neg p ih => simp [Circuit.relabel, syntaxSize, ih]
+  | scale r p ih => simp [Circuit.relabel, syntaxSize, ih]
+  | fork left right ihl ihr => simp [Circuit.relabel, syntaxSize, ihl, ihr]
+  | bind producer body ihp ihb =>
+      simp [Circuit.relabel, syntaxSize, ihp, ihb]
 
 noncomputable def gateVariable {R : Type u} [CommRing R]
     {d n : ℕ} : AffineForm R d (n + 1) :=
