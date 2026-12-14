@@ -275,7 +275,12 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
   | @snoc k previous left right output ih =>
       simp only [append, eval, gateValues_append, AffineForm.eval_rightEmbed]
       rw [NChain.addCases_assoc]
-      simpa only [AffineForm.eval_rightEmbed]
+      simpa only using (AffineForm.eval_rightEmbed output input
+        (pre.gateValues input)
+        (Fin.addCases (previous.gateValues input)
+          (fun _ : Fin 1 =>
+            left.eval input (previous.gateValues input) *
+              right.eval input (previous.gateValues input))))
 
 end FastPoly.LowerBound.NChain
 
@@ -447,34 +452,34 @@ theorem syntaxSize_relabel {R : Type u} {ι : Type v} {m : ℕ}
     syntaxSize (Circuit.relabel f c) = syntaxSize c := by
   induction c generalizing κ with
   | wire g => rfl
-  | const r => rfl
-  | add left right ihl ihr =>
+  | .const r => rfl
+  | .add left right ihl ihr =>
       change syntaxSize (Circuit.relabel f left) +
           syntaxSize (Circuit.relabel f right) + 1 =
         syntaxSize left + syntaxSize right + 1
       rw [ihl, ihr]
-  | sub left right ihl ihr =>
+  | .sub left right ihl ihr =>
       change syntaxSize (Circuit.relabel f left) +
           syntaxSize (Circuit.relabel f right) + 1 =
         syntaxSize left + syntaxSize right + 1
       rw [ihl, ihr]
-  | mul left right ihl ihr =>
+  | .mul left right ihl ihr =>
       change syntaxSize (Circuit.relabel f left) +
           syntaxSize (Circuit.relabel f right) + 1 =
         syntaxSize left + syntaxSize right + 1
       rw [ihl, ihr]
-  | neg p ih =>
+  | .neg p ih =>
       change syntaxSize (Circuit.relabel f p) + 1 = syntaxSize p + 1
       rw [ih]
-  | scale r p ih =>
+  | .scale r p ih =>
       change syntaxSize (Circuit.relabel f p) + 1 = syntaxSize p + 1
       rw [ih]
-  | fork left right ihl ihr =>
+  | .fork left right ihl ihr =>
       change syntaxSize (Circuit.relabel f left) +
           syntaxSize (Circuit.relabel f right) + 1 =
         syntaxSize left + syntaxSize right + 1
       rw [ihl, ihr]
-  | bind producer body ihp ihb =>
+  | .bind producer body ihp ihb =>
       change syntaxSize (Circuit.relabel f producer) +
           syntaxSize (Circuit.relabel (Sum.map f id) body) + 1 =
         syntaxSize producer + syntaxSize body + 1
@@ -485,21 +490,21 @@ noncomputable def gateVariable {R : Type u} [CommRing R]
   AffineForm.newGate (R := R) (d := d) (n := n)
 
 noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
-    (c : Circuit R (Fin d) m) : Σ n : ℕ, Block c n := by
-  induction c with
-  | wire f =>
+    (c : Circuit R (Fin d) m) : Σ n : ℕ, Block c n :=
+  match c with
+  | .wire f => by
       refine ⟨0, Block.mk (NChain.base (AffineForm.zero (R := R) (d := d)))
         (fun i => AffineForm.input (f i)) ?_ (by rfl)⟩
       intro env
       funext i
       simp [AffineForm.input, AffineForm.eval]
-  | const r =>
+  | .const r => by
       refine ⟨0, Block.mk (NChain.base (AffineForm.zero (R := R) (d := d)))
         (fun i => AffineForm.const r) ?_ (by rfl)⟩
       intro env
       funext i
       simp [AffineForm.const, AffineForm.eval]
-  | add left right =>
+  | .add left right => by
       obtain ⟨n, hl⟩ := normalize left
       obtain ⟨k, hr⟩ := normalize right
       let chain : NChain R d (n + k) :=
@@ -514,7 +519,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       funext i
       simp [outs, chain, Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
         AffineForm.eval_add, AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed]
-  | sub left right =>
+  | .sub left right => by
       obtain ⟨n, hl⟩ := normalize left
       obtain ⟨k, hr⟩ := normalize right
       let chain : NChain R d (n + k) :=
@@ -529,7 +534,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       funext i
       simp [outs, chain, Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
         AffineForm.eval_sub, AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed]
-  | mul left right =>
+  | .mul left right => by
       obtain ⟨n, hl⟩ := normalize left
       obtain ⟨k, hr⟩ := normalize right
       let chain : NChain R d (n + k + 1) :=
@@ -546,7 +551,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       simp [outs, chain, Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
         AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, AffineForm.newGate,
         AffineForm.eval, Fin.sum_univ_succ]
-  | neg p =>
+  | .neg p => by
       obtain ⟨n, hp⟩ := normalize p
       let outs : Fin 1 → AffineForm R d n := fun _ => AffineForm.neg (hp.outputs 0)
       refine ⟨n, Block.mk hp.chain outs ?_ (by
@@ -554,7 +559,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       intro env
       funext i
       simp [outs, Circuit.eval, hp.eval_eq, AffineForm.eval_neg]
-  | scale r p =>
+  | .scale r p => by
       obtain ⟨n, hp⟩ := normalize p
       let outs : Fin 1 → AffineForm R d n := fun _ => AffineForm.scale r (hp.outputs 0)
       refine ⟨n, Block.mk hp.chain outs ?_ (by
@@ -562,7 +567,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       intro env
       funext i
       simp [outs, Circuit.eval, hp.eval_eq, AffineForm.eval_scale]
-  | fork left right =>
+  | .fork left right => by
       obtain ⟨n, hl⟩ := normalize left
       obtain ⟨k, hr⟩ := normalize right
       let chain : NChain R d (n + k) :=
@@ -578,7 +583,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       refine Fin.addCases ?_ ?_ i <;>
         simp [outs, chain, Circuit.eval, NChain.gateValues_append, hl.eval_eq, hr.eval_eq,
           AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed]
-  | bind producer body =>
+  | .bind producer body => by
       obtain ⟨n, hp⟩ := normalize producer
       let encoded := Circuit.relabel sumEncode body
       obtain ⟨k, hb⟩ := normalize encoded
