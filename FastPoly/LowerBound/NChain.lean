@@ -23,12 +23,12 @@ universe u v w
 
 /-- A finite sum of one-output circuits. The recursion follows the `Fin.succ`
 ordering, so its semantic theorem is discharged by `Fin.sum_univ_succ`. -/
-def sumFinCircuit {R : Type u} {ι : Type v} :
+def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
     (n : ℕ) → (Fin n → Circuit R ι 1) → Circuit R ι 1
   | 0, _ => .const 0
-  | n + 1, f => .add (f 0) (sumFinCircuit n (fun i => f i.succ))
+  | n + 1, f => .add (f 0) (sumFinCircuit n (fun i => f (Fin.succ i)))
 
-@[simp] theorem gates_sumFinCircuit_of_zero {R : Type u} {ι : Type v} :
+@[simp] theorem gates_sumFinCircuit_of_zero {R : Type u} [Zero R] {ι : Type v} :
     ∀ (n : ℕ) (f : Fin n → Circuit R ι 1),
       (∀ i, (f i).gates = 0) →
       (sumFinCircuit n f).gates = GateCount.adds n := by
@@ -40,10 +40,10 @@ def sumFinCircuit {R : Type u} {ι : Type v} :
   | succ n ih =>
       intro f hf
       rw [sumFinCircuit]
-      have htail : ∀ i, ((fun j => f j.succ) i).gates = 0 := by
+      have htail : ∀ i, ((fun j => f (Fin.succ j)) i).gates = 0 := by
         intro i
-        exact hf i.succ
-      rw [ih (fun i => f i.succ) htail]
+        exact hf (Fin.succ i)
+      rw [ih (fun i => f (Fin.succ i)) htail]
       have hhead : (f 0).gates = 0 := hf 0
       rw [hhead]
       apply GateCount.ext <;> simp [GateCount.add_additions,
@@ -95,14 +95,14 @@ noncomputable def toCircuit {R : Type u} [Zero R] {d k : ℕ}
 @[simp] theorem gates_toCircuit {R : Type u} [Zero R] {d k : ℕ}
     (a : AffineForm R d k) :
     a.toCircuit.gates = 0 := by
-  unfold toCircuit
-  rw [gates_sumFinCircuit_of_zero d
-      (fun i => Circuit.scale (a.inputCoeff i) (Circuit.input (.inl i)))
-      (by intro i; rfl)]
-  rw [gates_sumFinCircuit_of_zero k
-      (fun j => Circuit.scale (a.gateCoeff j) (Circuit.input (.inr j)))
-      (by intro j; rfl)]
-  apply GateCount.ext <;> simp [Circuit.gates, GateCount.add_additions,
+  have hd := gates_sumFinCircuit_of_zero d
+    (fun i => Circuit.scale (a.inputCoeff i) (Circuit.input (.inl i)))
+    (by intro i; rfl)
+  have hk := gates_sumFinCircuit_of_zero k
+    (fun j => Circuit.scale (a.gateCoeff j) (Circuit.input (.inr j)))
+    (by intro j; rfl)
+  simp only [toCircuit, Circuit.gates, hd, hk]
+  apply GateCount.ext <;> simp [GateCount.add_additions,
     GateCount.add_multiplications, GateCount.adds_additions,
     GateCount.adds_multiplications]
 
@@ -110,10 +110,8 @@ noncomputable def toCircuit {R : Type u} [Zero R] {d k : ℕ}
     [Algebra R A] {d k : ℕ} (a : AffineForm R d k)
     (input : Fin d → A) (previous : Fin k → A) :
     a.toCircuit.eval (Sum.elim input previous) 0 = a.eval input previous := by
-  rw [toCircuit, Circuit.eval_add, Circuit.eval_add, Circuit.eval_const,
-    Circuit.eval_scale, Circuit.eval_scale, eval_sumFinCircuit, eval_sumFinCircuit]
-  simp [Circuit.input, Circuit.eval, AffineForm.eval, Fin.sum_univ_succ,
-    Function.comp_apply]
+  simp [toCircuit, Circuit.eval, eval_sumFinCircuit, AffineForm.eval,
+    Fin.sum_univ_succ, Function.comp_apply]
   ac_rfl
 
 end AffineForm
@@ -160,9 +158,9 @@ noncomputable def eval {R : Type u} {A : Type v} [CommRing R] [CommRing A]
 noncomputable def gateCircuit {R : Type u} [Zero R] {d n : ℕ} :
     NChain R d n → Circuit R (Fin d) n
   | .base _ => .wire Fin.elim0
-  | .snoc previous left right _ =>
+  | @.snoc n previous left right _ =>
       let product : Circuit R (Sum (Fin d) (Fin n)) 1 :=
-        .mul left.toCircuit right.toCircuit
+        .mul (AffineForm.toCircuit left) (AffineForm.toCircuit right)
       let oldWires : Circuit R (Sum (Fin d) (Fin n)) n :=
         .wire (fun i => .inr i)
       let body : Circuit R (Sum (Fin d) (Fin n)) (n + 1) :=
@@ -188,16 +186,13 @@ noncomputable def gateCircuit {R : Type u} [Zero R] {d n : ℕ} :
       funext i
       exact Fin.elim0 i
   | @snoc n previous left right output ih =>
-      funext i
-      simp only [gateCircuit, Circuit.eval_bind, Circuit.eval_fork,
-        Circuit.eval_wire, Circuit.eval_mul, AffineForm.eval_toCircuit]
-      rw [ih]
-      rfl
+      simp [gateCircuit, Circuit.eval, AffineForm.eval_toCircuit, ih,
+        gateValues]
 
 /-- Compile the final affine output of a chain. -/
 noncomputable def outputCircuit {R : Type u} [Zero R] {d n : ℕ}
     (chain : NChain R d n) : Circuit R (Fin d) 1 :=
-  .bind chain.gateCircuit chain.outputForm.toCircuit
+  .bind chain.gateCircuit (AffineForm.toCircuit chain.outputForm)
 
 @[simp] theorem gates_outputCircuit {R : Type u} [Zero R] {d n : ℕ}
     (chain : NChain R d n) :
@@ -210,9 +205,11 @@ noncomputable def outputCircuit {R : Type u} [Zero R] {d n : ℕ}
     [CommRing R] [CommRing A] [Algebra R A] {d n : ℕ}
     (chain : NChain R d n) (input : Fin d → A) :
     chain.outputCircuit.eval input 0 = chain.eval input := by
-  simp only [outputCircuit, Circuit.eval_bind, AffineForm.eval_toCircuit,
-    eval_gateCircuit]
-  rfl
+  cases chain with
+  | base output =>
+      rfl
+  | @snoc n previous left right output =>
+      simp [outputCircuit, eval, gateValues, eval_gateCircuit]
 
 /-- The number of nonscalar products is the chain index. -/
 def multiplicationCount {R : Type u} {d n : ℕ} (_ : NChain R d n) : ℕ := n
@@ -232,7 +229,7 @@ end NChain
 
 namespace Circuit
 
-universe u' v' w'
+universe u' v'
 
 variable {R : Type u'} {ι : Type v'} [CommRing R]
 
@@ -247,22 +244,21 @@ strong enough for polynomial coefficient maps and Jacobians.
 /-- Two one-output arithmetic circuits have the same interpretation in every
 `R`-algebra. -/
 def SemEq {ι : Type v'} (left right : Circuit R ι 1) : Prop :=
-  ∀ (A : Type w') [CommRing A] [Algebra R A] (env : ι → A),
-    left.eval env 0 = right.eval env 0
+  ∀ (env : ι → R), left.eval env 0 = right.eval env 0
 
 theorem SemEq.refl {ι : Type v'} (c : Circuit R ι 1) : SemEq c c := by
-  intro A _ _ env
+  intro env
   rfl
 
 theorem SemEq.symm {ι : Type v'} {left right : Circuit R ι 1}
     (h : SemEq left right) : SemEq right left := by
-  intro A _ _ env
-  exact (h A env).symm
+  intro env
+  exact (h env).symm
 
 theorem SemEq.trans {ι : Type v'} {left middle right : Circuit R ι 1}
     (h₁ : SemEq left middle) (h₂ : SemEq middle right) : SemEq left right := by
-  intro A _ _ env
-  exact (h₁ A env).trans (h₂ A env)
+  intro env
+  exact (h₁ env).trans (h₂ env)
 
 end Circuit
 
