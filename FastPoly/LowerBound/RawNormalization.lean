@@ -212,7 +212,7 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
     · have hc : Fin.natAdd m (Fin.natAdd n j) =
           Fin.natAdd (m + n) j := by
         apply Fin.ext
-        rfl
+        simp [Fin.natAdd]
       dsimp
       rw [hc]
       simp only [Fin.addCases_right]
@@ -267,10 +267,15 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
             (Fin.castAdd 0 i) = pre.gateValues input (Fin.castAdd 0 i)
         simp [Fin.addCases] <;> congr 1 <;> apply Fin.ext <;> rfl
       rw [← hz]
-      rfl
+      change (AffineForm.rightEmbed output).eval input
+          (Fin.addCases (pre.gateValues input)
+            (fun j : Fin 0 => Fin.elim0 j)) =
+        output.eval input (fun j : Fin 0 => Fin.elim0 j)
+      simp only [AffineForm.eval_rightEmbed]
   | @snoc k previous left right output ih =>
       simp only [append, eval, gateValues_append, AffineForm.eval_rightEmbed]
       rw [NChain.addCases_assoc]
+      rw [AffineForm.eval_rightEmbed]
 
 end FastPoly.LowerBound.NChain
 
@@ -378,15 +383,8 @@ noncomputable def mapChain {R : Type u} [CommRing R]
         (pre.gateValues env) (fun j : Fin 0 => Fin.elim0 j)
       simpa only [hz] using hs
   | @snoc k previous left right output ih =>
-      simp only [mapChain, NChain.eval, gateValues_mapChain]
-      let env' : Fin e → R := fun j => (x j).eval env (pre.gateValues env)
-      let old : Fin k → R := previous.gateValues env'
-      let prod : Fin 1 → R := fun _ =>
-        left.eval env' old * right.eval env' old
-      change (AffineForm.substitute output x).eval env
-          (Fin.addCases (pre.gateValues env) (Fin.addCases old prod)) =
-        output.eval env' (Fin.addCases old prod)
-      rw [AffineForm.eval_substitute]
+      simp only [mapChain, NChain.eval, gateValues_mapChain,
+        AffineForm.eval_substitute]
       rw [NChain.addCases_assoc]
 
 noncomputable def sumEncode {d m : ℕ} : Sum (Fin d) (Fin m) → Fin (d + m)
@@ -472,7 +470,7 @@ noncomputable def gateVariable {R : Type u} [CommRing R]
 
 noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
     (c : Circuit R (Fin d) m) : Σ n : ℕ, Block c n := by
-  induction c generalizing d with
+  induction c with
   | wire f =>
       refine ⟨0, Block.mk (NChain.base (AffineForm.zero (R := R) (d := d)))
         (fun i => AffineForm.input (f i)) ?_ (by rfl)⟩
