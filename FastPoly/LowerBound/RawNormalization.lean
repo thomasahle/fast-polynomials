@@ -551,7 +551,7 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       funext i
       have hi : i = 0 := Fin.eq_zero i
       subst i
-      simp only [outs, Circuit.eval, NChain.gateValues]
+      simp only [outs, chain, Circuit.eval, NChain.gateValues]
       rw [← NChain.addCases_assoc]
       simp [hl.eval_eq, hr.eval_eq, AffineForm.eval_leftEmbed,
         AffineForm.eval_rightEmbed, AffineForm.eval_newGate]
@@ -617,13 +617,15 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
           simp [x, inputForms, bodyEnv, hproducer, AffineForm.eval_input]
       have hencoded : encoded.eval bodyEnv =
           body.eval (Sum.elim env (producer.eval env)) := by
-        simpa [bodyEnv] using
-          (eval_relabel_sumEncode body env (producer.eval env))
+        change encoded.eval
+            (@Fin.addCases d mp (fun _ => R) env (producer.eval env)) =
+          body.eval (Sum.elim env (producer.eval env))
+        exact eval_relabel_sumEncode body env (producer.eval env)
       change body.eval (Sum.elim env (producer.eval env)) i = _
       have hencoded_i := congrFun hencoded i
       rw [← hencoded_i]
       have hb_i := congrFun (hb.eval_eq bodyEnv) i
-      rw [← hb_i]
+      rw [hb_i]
       rw [gateValues_mapChain]
       rw [AffineForm.eval_substitute, hx]
       rfl
