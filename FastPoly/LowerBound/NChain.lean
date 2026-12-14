@@ -47,7 +47,7 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
       change (f 0).gates +
           (sumFinCircuit n (fun i => f (Fin.succ i))).gates + GateCount.adds 1 =
         GateCount.adds (n + 1)
-      rw [htail']
+      rw [htail', hf 0]
       apply GateCount.ext <;> simp [GateCount.add_additions,
         GateCount.add_multiplications, GateCount.adds_additions,
         GateCount.adds_multiplications]
@@ -65,7 +65,7 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
   | succ n ih =>
       intro f hf
       simp only [sumFinCircuit, Circuit.gates, GateCount.add_multiplications,
-        hf 0, ih (fun i => f (Fin.succ i))
+        GateCount.adds_multiplications, hf 0, ih (fun i => f (Fin.succ i))
           (by intro i; exact hf (Fin.succ i)), Nat.zero_add, Nat.add_zero]
 
 @[simp] theorem eval_sumFinCircuit {R : Type u} {A : Type v}
@@ -77,7 +77,9 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
   induction n with
   | zero =>
       intro f env
-      simp [sumFinCircuit, map_zero]
+      simp only [sumFinCircuit, Circuit.eval_const, Finset.sum_empty, add_zero]
+      change algebraMap R A (0 : R) = 0
+      exact map_zero (algebraMap R A)
   | succ n ih =>
       intro f env
       rw [sumFinCircuit, Circuit.eval_add, ih]
@@ -113,11 +115,19 @@ noncomputable def toCircuit {R : Type u} [Zero R] {d k : ℕ}
 @[simp] theorem multiplications_toCircuit {R : Type u} [Zero R] {d k : ℕ}
     (a : AffineForm R d k) :
     a.toCircuit.gates.multiplications = 0 := by
-  have hd := multiplications_sumFinCircuit_of_zero d
-    (fun i => Circuit.scale (a.inputCoeff i) (Circuit.input (.inl i)))
+  have hd : (sumFinCircuit d (fun i : Fin d =>
+      Circuit.scale (a.inputCoeff i)
+        (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inl i)))).gates.multiplications = 0 :=
+    multiplications_sumFinCircuit_of_zero d
+      (fun i : Fin d => Circuit.scale (a.inputCoeff i)
+        (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inl i)))
     (by intro i; rfl)
-  have hk := multiplications_sumFinCircuit_of_zero k
-    (fun j => Circuit.scale (a.gateCoeff j) (Circuit.input (.inr j)))
+  have hk : (sumFinCircuit k (fun j : Fin k =>
+      Circuit.scale (a.gateCoeff j)
+        (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inr j)))).gates.multiplications = 0 :=
+    multiplications_sumFinCircuit_of_zero k
+      (fun j : Fin k => Circuit.scale (a.gateCoeff j)
+        (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inr j)))
     (by intro j; rfl)
   simp only [toCircuit, Circuit.gates, GateCount.add_multiplications, hd, hk,
     Nat.zero_add, Nat.add_zero]
@@ -227,8 +237,11 @@ noncomputable def outputCircuit {R : Type u} [Zero R] {d n : ℕ}
     chain.outputCircuit.eval input 0 = chain.eval input := by
   cases chain with
   | base output =>
+      have hzero : (fun j : Fin 0 => input (j.elim0)) = Fin.elim0 := by
+        funext j
+        exact Fin.elim0 j
       simp [outputCircuit, outputForm, eval, gateCircuit, Circuit.input,
-        AffineForm.eval_toCircuit]
+        AffineForm.eval_toCircuit, hzero]
   | snoc previous left right output =>
       simp [outputCircuit, outputForm, eval, gateValues, eval_gateCircuit]
 
@@ -261,7 +274,7 @@ normalization proof can then be used as a separate lemma to reduce it to `NChain
 The semantic equality below is stated over the coefficient ring. It is enough
 for the first reduction interface and avoids fixing a universe for auxiliary
 algebras in the relation itself.
-/-
+-/
 
 /-- Two one-output arithmetic circuits agree on every coefficient-ring input. -/
 def SemEq {ι : Type v'} (left right : Circuit R ι 1) : Prop :=
