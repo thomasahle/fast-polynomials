@@ -564,6 +564,9 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
         (AffineForm.newGate (R := R) (d := d) (n := n + k)).eval env
           (@Fin.addCases (n + k) 1 (fun _ => R) old prod)
       rw [AffineForm.eval_newGate]
+      have hleft := congrFun (hl.eval_eq env) 0
+      have hright := congrFun (hr.eval_eq env) 0
+      rw [hleft, hright]
       rfl
   | .neg p => by
       obtain ⟨n, hp⟩ := normalize p
