@@ -330,10 +330,19 @@ noncomputable def mapChain {R : Type u} [CommRing R]
       body.eval (fun j => (x j).eval env (pre.gateValues env)) := by
   induction body generalizing pre with
   | base output =>
-      simp [mapChain, NChain.eval_replaceOutput, AffineForm.eval_substitute]
+      rw [mapChain, NChain.eval_replaceOutput]
+      have hz : Fin.addCases (pre.gateValues env)
+          (fun j : Fin 0 => Fin.elim0 j) = pre.gateValues env := by
+        funext i
+        simpa only [Fin.castAdd_zero] using
+          (Fin.addCases_left (left := pre.gateValues env)
+            (right := fun j : Fin 0 => Fin.elim0 j) i)
+      have hs := AffineForm.eval_substitute output x env
+        (pre.gateValues env) (fun j : Fin 0 => Fin.elim0 j)
+      simpa only [hz] using hs
   | @snoc k previous left right output ih =>
-      simp [mapChain, NChain.eval, gateValues_mapChain,
-        AffineForm.eval_substitute, ih]
+      rw [mapChain, NChain.eval, ih pre]
+      simp only [AffineForm.eval_substitute, gateValues_mapChain, addCases_assoc]
 
 noncomputable def sumEncode {d m : ℕ} : Sum (Fin d) (Fin m) → Fin (d + m)
   | Sum.inl i => Fin.castAdd m i
