@@ -1,6 +1,6 @@
 import Mathlib
-set_option maxRecDepth 100000
 import FastPoly.LowerBound.NChain
+set_option maxRecDepth 100000
 
 namespace FastPoly.LowerBound
 open FastPoly.Cost
