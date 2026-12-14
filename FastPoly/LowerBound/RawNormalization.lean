@@ -136,9 +136,8 @@ noncomputable def substitute {R : Type u} [OfNat R 0] [AddCommMonoid R] [Mul R]
       a.eval (fun j => (x j).eval input old) new := by
   classical
   simp only [substitute, eval, Fin.sum_univ_add, map_add, map_mul, map_sum,
-    Finset.sum_add_distrib, Finset.mul_sum, Finset.sum_mul,
-    Fin.addCases, Fin.addCases_left, Fin.addCases_right]
-  rw [Finset.sum_comm]
+    Finset.mul_sum, Finset.sum_mul, Fin.addCases_left, Fin.addCases_right]
+  rw [Finset.sum_comm, Finset.sum_comm]
   ring
 
 end AffineForm
@@ -169,13 +168,27 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
   | base old => rfl
   | snoc previous left right old ih => rfl
 
-@[simp] theorem addCases_assoc {α : Type u} {n k l : ℕ}
-    (f : Fin n → α) (g : Fin k → α) (h : Fin l → α) :
+@[simp] theorem addCases_assoc {α : Type u} {m n : ℕ}
+    (f : Fin m → α) (g : Fin n → α) (h : Fin 1 → α) :
     Fin.addCases (Fin.addCases f g) h = Fin.addCases f (Fin.addCases g h) := by
   funext i
-  refine Fin.addCases (m := n) (n := k + l) (fun j => ?_) (fun j => ?_) i
-  · simp
-  · refine Fin.addCases (m := k) (n := l) (fun j => ?_) (fun j => ?_) j <;> simp
+  refine Fin.addCases (m := m) (n := n + 1) (fun j => ?_) (fun j => ?_) i
+  · have hc : Fin.castAdd (n + 1) j = Fin.castAdd 1 (Fin.castAdd n j) := by
+      apply Fin.ext
+      rfl
+    rw [hc]
+    simp only [Fin.addCases_left]
+  · refine Fin.addCases (m := n) (n := 1) (fun j => ?_) (fun j => ?_) j
+    · have hc : Fin.natAdd m (Fin.castAdd 1 j) = Fin.castAdd 1 (Fin.natAdd m j) := by
+        apply Fin.ext
+        rfl
+      rw [hc]
+      simp only [Fin.addCases_left, Fin.addCases_right]
+    · have hc : Fin.natAdd m (Fin.natAdd n j) = Fin.natAdd (m + n) j := by
+        apply Fin.ext
+        rfl
+      rw [hc]
+      simp only [Fin.addCases_right]
 
 @[simp] theorem gateValues_append {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d n k : ℕ}
@@ -191,10 +204,12 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
       change pre.gateValues input (Fin.castAdd 0 i) =
         Fin.addCases (pre.gateValues input) (fun j : Fin 0 => Fin.elim0 j)
           (Fin.castAdd 0 i)
-      simpa only using (Fin.addCases_left (f := pre.gateValues input) (g := fun j : Fin 0 => Fin.elim0 j) i).symm
+      simpa only using (Fin.addCases_left (left := pre.gateValues input)
+        (right := fun j : Fin 0 => Fin.elim0 j) i).symm
   | @snoc k previous left right output ih =>
       funext i
-      simp [append, gateValues, ih, AffineForm.eval_rightEmbed]
+      rw [append, gateValues, ih pre]
+      simp only [AffineForm.eval_rightEmbed, addCases_assoc]
 
 @[simp] theorem eval_replaceOutput {R : Type u} {A : Type v}
     [CommRing R] [CommRing A] [Algebra R A] {d n : ℕ}
@@ -218,7 +233,8 @@ noncomputable def append {R : Type u} [OfNat R 0] {d n k : ℕ}
         funext i
         change Fin.addCases (pre.gateValues input) (fun j : Fin 0 => Fin.elim0 j)
             (Fin.castAdd 0 i) = pre.gateValues input (Fin.castAdd 0 i)
-        simpa only using (Fin.addCases_left (f := pre.gateValues input) (g := fun j : Fin 0 => Fin.elim0 j) i)
+        simpa only using (Fin.addCases_left (left := pre.gateValues input)
+          (right := fun j : Fin 0 => Fin.elim0 j) i)
       rw [← hz]
       simp [AffineForm.eval_rightEmbed]
   | @snoc k previous left right output ih =>
@@ -300,10 +316,12 @@ noncomputable def mapChain {R : Type u} [CommRing R]
       change pre.gateValues env (Fin.castAdd 0 i) =
         Fin.addCases (pre.gateValues env) (fun j : Fin 0 => Fin.elim0 j)
           (Fin.castAdd 0 i)
-      simpa only using (Fin.addCases_left (f := pre.gateValues env) (g := fun j : Fin 0 => Fin.elim0 j) i).symm
+      simpa only using (Fin.addCases_left (left := pre.gateValues env)
+        (right := fun j : Fin 0 => Fin.elim0 j) i).symm
   | @snoc k previous left right output ih =>
       funext i
-      simp [mapChain, NChain.gateValues, ih, AffineForm.eval_substitute]
+      rw [mapChain, NChain.gateValues, ih pre]
+      simp only [AffineForm.eval_substitute, addCases_assoc]
 
 @[simp] theorem eval_mapChain {R : Type u} [CommRing R]
     {d e n k : ℕ} (pre : NChain R d n) (body : NChain R e k)
