@@ -552,10 +552,19 @@ noncomputable def normalize {R : Type u} [CommRing R] {d m : ℕ}
       have hi : i = 0 := Fin.eq_zero i
       subst i
       simp only [outs, chain, Circuit.eval, NChain.gateValues,
-        NChain.gateValues_append]
-      rw [← NChain.addCases_assoc]
-      simp [hl.eval_eq, hr.eval_eq, AffineForm.eval_leftEmbed,
-        AffineForm.eval_rightEmbed, AffineForm.eval_newGate]
+        NChain.gateValues_append, AffineForm.eval_leftEmbed,
+        AffineForm.eval_rightEmbed]
+      let old : Fin (n + k) → R :=
+        @Fin.addCases n k (fun _ => R) (hl.chain.gateValues env)
+          (hr.chain.gateValues env)
+      let prod : Fin 1 → R := fun _ =>
+        (hl.outputs 0).eval env (hl.chain.gateValues env) *
+          (hr.outputs 0).eval env (hr.chain.gateValues env)
+      change left.eval env 0 * right.eval env 0 =
+        (AffineForm.newGate (R := R) (d := d) (n := n + k)).eval env
+          (@Fin.addCases (n + k) 1 (fun _ => R) old prod)
+      rw [AffineForm.eval_newGate]
+      rfl
   | .neg p => by
       obtain ⟨n, hp⟩ := normalize p
       let outs : Fin 1 → AffineForm R d n := fun _ => AffineForm.neg (hp.outputs 0)
