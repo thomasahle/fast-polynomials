@@ -77,8 +77,9 @@ def sumFinCircuit {R : Type u} [Zero R] {ι : Type v} :
   induction n with
   | zero =>
       intro f env
-      simp only [sumFinCircuit, Circuit.eval_const, Finset.sum_empty, add_zero]
-      change algebraMap R A (0 : R) = 0
+      change algebraMap R A (Zero.zero) =
+        algebraMap R A 0 + ∑ i : Fin 0, (f i).eval env 0
+      rw [Finset.sum_eq_zero (fun i => Fin.elim0 i), add_zero]
       exact map_zero (algebraMap R A)
   | succ n ih =>
       intro f env
@@ -129,7 +130,8 @@ noncomputable def toCircuit {R : Type u} [Zero R] {d k : ℕ}
       (fun j : Fin k => Circuit.scale (a.gateCoeff j)
         (Circuit.input (R := R) (ι := Sum (Fin d) (Fin k)) (Sum.inr j)))
     (by intro j; rfl)
-  simp only [toCircuit, Circuit.gates, GateCount.add_multiplications, hd, hk,
+  simp only [toCircuit, Circuit.gates, GateCount.add_multiplications,
+    GateCount.adds_multiplications, hd, hk,
     Nat.zero_add, Nat.add_zero]
 
 @[simp] theorem eval_toCircuit {R : Type u} {A : Type v} [CommRing R] [CommRing A]
