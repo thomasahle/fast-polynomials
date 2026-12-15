@@ -21,6 +21,9 @@ variable {F : Type*} [CommRing F]
 
 abbrev NormalFormCircuit (F : Type*) := FastPoly.LowerBound.Circuit F
 
+def parameterEnv {A : Type*} (x : A) (p : Fin 6 → A) : Fin 7 → A :=
+  @Fin.addCases 1 6 (fun _ => A) (fun _ : Fin 1 => x) p
+
 noncomputable def normalFormChain (c : NormalFormCircuit F) : NChain F 7 3 :=
   let x0 : AffineForm F 7 0 := AffineForm.input 0
   let x1 : AffineForm F 7 1 := AffineForm.input 0
@@ -80,9 +83,9 @@ noncomputable def normalFormChain (c : NormalFormCircuit F) : NChain F 7 3 :=
 
 theorem eval_normalFormChain {A : Type*} [CommRing A] [Algebra F A]
     (c : NormalFormCircuit F) (x : A) (p : Fin 6 → A) :
-    (normalFormChain c).eval (Fin.addCases (fun _ : Fin 1 => x) p) =
+    (normalFormChain c).eval (parameterEnv x p) =
       out (c.map (algebraMap F A)) x p := by
-  let env : Fin 7 → A := Fin.addCases (fun _ : Fin 1 => x) p
+  let env : Fin 7 → A := parameterEnv x p
   let cA : NormalFormCircuit A := c.map (algebraMap F A)
   have hg1 :
       (normalFormChain c).gateValues env 0 = u1 cA x p := by
@@ -129,16 +132,16 @@ noncomputable def normalFormProgram (c : NormalFormCircuit F) :
 
 theorem normalFormProgram_eval {A : Type*} [CommRing A] [Algebra F A]
     (c : NormalFormCircuit F) (x : A) (p : Fin 6 → A) :
-    (normalFormProgram c).circuit.eval (Fin.addCases (fun _ : Fin 1 => x) p) 0 =
+    (normalFormProgram c).circuit.eval (parameterEnv x p) 0 =
       out (c.map (algebraMap F A)) x p := by
-  change (normalFormChain c).outputCircuit.eval (Fin.addCases (fun _ : Fin 1 => x) p) 0 = _
+  change (normalFormChain c).outputCircuit.eval (parameterEnv x p) 0 = _
   rw [NChain.eval_outputCircuit]
   exact eval_normalFormChain c x p
 
 theorem outPoly_eq_normalFormChain_eval (c : NormalFormCircuit F) (xs : Fin 6 → F)
     (k : Fin 6) :
     outPoly c xs k =
-      (normalFormChain c).eval (Fin.addCases (fun _ : Fin 1 => C (xs k)) X) := by
+      (normalFormChain c).eval (parameterEnv (C (xs k)) X) := by
   simpa [outPoly] using
     (eval_normalFormChain (F := F) (A := MvPolynomial (Fin 6) F) c
       (C (xs k)) X).symm
