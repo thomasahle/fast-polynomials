@@ -91,8 +91,8 @@ theorem outPoly_eq_normalFormChain_eval (c : NormalFormCircuit F) (xs : Fin 6 â†
     (k : Fin 6) :
     outPoly c xs k =
       (normalFormChain c).eval (Fin.cases (C (xs k)) X) := by
-  simpa [outPoly] using
-    (eval_normalFormChain (F := F) (A := MvPolynomial (Fin 6) F) c
-      (C (xs k)) X).symm
+  rw [outPoly, map_C_eq_map_algebraMap]
+  exact (eval_normalFormChain (F := F) (A := MvPolynomial (Fin 6) F) c
+    (C (xs k)) X).symm
 
 end FastPoly.LowerBound
