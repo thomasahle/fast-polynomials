@@ -82,7 +82,7 @@ theorem eval_normalFormChain {A : Type*} [CommRing A] [Algebra F A]
     (c : NormalFormCircuit F) (x : A) (p : Fin 6 → A) :
     (normalFormChain c).eval (Fin.cases x p) =
       out (c.map (algebraMap F A)) x p := by
-  simp [normalFormChain, NChain.eval, NChain.gateValues, AffineForm.eval_add,
+  simp only [normalFormChain, NChain.eval, NChain.gateValues, AffineForm.eval_add,
     AffineForm.eval_scale, AffineForm.eval_input, AffineForm.eval_gateOne,
     AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, u1,
     ell2, r2, u2, ell3, r3, u3, out, Circuit.map, Fin.cases]
