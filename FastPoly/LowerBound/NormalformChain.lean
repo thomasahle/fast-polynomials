@@ -9,6 +9,8 @@ encoding the six slots, together with the input `x`, as seven external inputs.
 import FastPoly.LowerBound.Main
 import FastPoly.LowerBound.RawNormalization
 
+set_option maxRecDepth 100000
+
 namespace FastPoly.LowerBound
 
 open AffineForm
@@ -45,13 +47,13 @@ noncomputable def normalFormChain (c : NormalFormCircuit F) : NChain F 7 3 :=
     AffineForm.add (AffineForm.add (AffineForm.scale c.R21 g0)
       (AffineForm.scale c.R20 x1)) p2
   let left3 : AffineForm F 7 2 :=
-    AffineForm.add (AffineForm.add (AffineForm.scale c.L32 g1₂)
-      (AffineForm.scale c.L31 g0₂))
-      (AffineForm.add (AffineForm.scale c.L30 x2) p3))
+    AffineForm.add
+      (AffineForm.add (AffineForm.scale c.L32 g1₂) (AffineForm.scale c.L31 g0₂))
+      (AffineForm.add (AffineForm.scale c.L30 x2) p3)
   let right3 : AffineForm F 7 2 :=
-    AffineForm.add (AffineForm.add (AffineForm.scale c.R32 g1₂)
-      (AffineForm.scale c.R31 g0₂))
-      (AffineForm.add (AffineForm.scale c.R30 x2) p4))
+    AffineForm.add
+      (AffineForm.add (AffineForm.scale c.R32 g1₂) (AffineForm.scale c.R31 g0₂))
+      (AffineForm.add (AffineForm.scale c.R30 x2) p4)
   let output : AffineForm F 7 3 :=
     AffineForm.add
       (AffineForm.add
@@ -85,7 +87,9 @@ theorem normalFormProgram_eval {A : Type*} [CommRing A] [Algebra F A]
     (c : NormalFormCircuit F) (x : A) (p : Fin 6 → A) :
     (normalFormProgram c).circuit.eval (Fin.cases x p) 0 =
       out (c.map (algebraMap F A)) x p := by
-  simpa [normalFormProgram] using eval_normalFormChain c x p
+  change (normalFormChain c).outputCircuit.eval (Fin.cases x p) 0 = _
+  rw [NChain.eval_outputCircuit]
+  exact eval_normalFormChain c x p
 
 theorem outPoly_eq_normalFormChain_eval (c : NormalFormCircuit F) (xs : Fin 6 → F)
     (k : Fin 6) :
