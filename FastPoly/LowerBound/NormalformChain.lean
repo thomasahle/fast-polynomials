@@ -82,10 +82,44 @@ theorem eval_normalFormChain {A : Type*} [CommRing A] [Algebra F A]
     (c : NormalFormCircuit F) (x : A) (p : Fin 6 → A) :
     (normalFormChain c).eval (Fin.cases x p) =
       out (c.map (algebraMap F A)) x p := by
-  simp only [normalFormChain, NChain.eval, NChain.gateValues, AffineForm.eval_add,
+  let env : Fin 7 → A := Fin.cases x p
+  let cA : NormalFormCircuit A := c.map (algebraMap F A)
+  have hg1 :
+      (normalFormChain c).gateValues env 0 = u1 cA x p := by
+    simp [normalFormChain, NChain.gateValues, env, cA, u1,
+      AffineForm.eval_add, AffineForm.eval_scale, AffineForm.eval_input,
+      AffineForm.eval_gateOne, AffineForm.eval_leftEmbed,
+      AffineForm.eval_rightEmbed, Fin.cases]
+  have hg2 :
+      (normalFormChain c).gateValues env 1 = u2 cA x p := by
+    simp [normalFormChain, NChain.gateValues, env, cA, u1, ell2, r2, u2,
+      AffineForm.eval_add, AffineForm.eval_scale, AffineForm.eval_input,
+      AffineForm.eval_gateOne, AffineForm.eval_leftEmbed,
+      AffineForm.eval_rightEmbed, Fin.cases]
+  have hg3 :
+      (normalFormChain c).gateValues env 2 = u3 cA x p := by
+    simp [normalFormChain, NChain.gateValues, env, cA, u1, ell2, r2, u2,
+      ell3, r3, u3, AffineForm.eval_add, AffineForm.eval_scale,
+      AffineForm.eval_input, AffineForm.eval_gateOne,
+      AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, Fin.cases]
+  have hgate :
+      (normalFormChain c).gateValues env =
+        Fin.addCases (fun _ : Fin 1 => u1 cA x p)
+          (Fin.addCases (fun _ : Fin 1 => u2 cA x p)
+            (fun _ : Fin 1 => u3 cA x p)) := by
+    funext i
+    fin_cases i
+    · simpa only [Fin.addCases_left] using hg1
+    · simpa only [Fin.addCases_right, Fin.addCases_left] using hg2
+    · simpa only [Fin.addCases_right] using hg3
+  change (normalFormChain c).outputForm.eval env
+      ((normalFormChain c).gateValues env) = out cA x p
+  rw [hgate]
+  simp only [normalFormChain, NChain.outputForm, AffineForm.eval_add,
     AffineForm.eval_scale, AffineForm.eval_input, AffineForm.eval_gateOne,
-    AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, u1,
-    ell2, r2, u2, ell3, r3, u3, out, Circuit.map, Fin.cases]
+    AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, Fin.addCases_left,
+    Fin.addCases_right, env, cA, Fin.cases, out, u1, ell2, r2, u2, ell3,
+    r3, u3]
   ring
 
 noncomputable def normalFormProgram (c : NormalFormCircuit F) :
