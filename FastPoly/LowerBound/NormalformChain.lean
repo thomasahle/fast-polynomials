@@ -10,6 +10,7 @@ import FastPoly.LowerBound.Main
 import FastPoly.LowerBound.RawNormalization
 
 set_option maxRecDepth 100000
+set_option maxHeartbeats 1000000
 
 namespace FastPoly.LowerBound
 
@@ -48,12 +49,20 @@ noncomputable def normalFormChain (c : NormalFormCircuit F) : NChain F 7 3 :=
       (AffineForm.scale c.R20 x1)) p2
   let left3 : AffineForm F 7 2 :=
     AffineForm.add
-      (AffineForm.add (AffineForm.scale c.L32 g1₂) (AffineForm.scale c.L31 g0₂))
-      (AffineForm.add (AffineForm.scale c.L30 x2) p3)
+      (AffineForm.add
+        (AffineForm.scale c.L32 g1₂)
+        (AffineForm.scale c.L31 g0₂))
+      (AffineForm.add
+        (AffineForm.scale c.L30 x2)
+        p3)
   let right3 : AffineForm F 7 2 :=
     AffineForm.add
-      (AffineForm.add (AffineForm.scale c.R32 g1₂) (AffineForm.scale c.R31 g0₂))
-      (AffineForm.add (AffineForm.scale c.R30 x2) p4)
+      (AffineForm.add
+        (AffineForm.scale c.R32 g1₂)
+        (AffineForm.scale c.R31 g0₂))
+      (AffineForm.add
+        (AffineForm.scale c.R30 x2)
+        p4)
   let output : AffineForm F 7 3 :=
     AffineForm.add
       (AffineForm.add
@@ -95,8 +104,8 @@ theorem outPoly_eq_normalFormChain_eval (c : NormalFormCircuit F) (xs : Fin 6 �
     (k : Fin 6) :
     outPoly c xs k =
       (normalFormChain c).eval (Fin.cases (C (xs k)) X) := by
-  rw [outPoly, map_C_eq_map_algebraMap]
-  exact (eval_normalFormChain (F := F) (A := MvPolynomial (Fin 6) F) c
-    (C (xs k)) X).symm
+  simpa [outPoly] using
+    (eval_normalFormChain (F := F) (A := MvPolynomial (Fin 6) F) c
+      (C (xs k)) X).symm
 
 end FastPoly.LowerBound
