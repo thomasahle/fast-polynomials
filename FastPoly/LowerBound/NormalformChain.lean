@@ -82,8 +82,18 @@ theorem eval_normalFormChain {A : Type*} [CommRing A] [Algebra F A]
     (c : NormalFormCircuit F) (x : A) (p : Fin 6 → A) :
     (normalFormChain c).eval (Fin.cases x p) =
       out (c.map (algebraMap F A)) x p := by
-  let env : Fin 7 → A := Fin.cases x p
+  let env : Fin 7 → A := Fin.addCases (fun _ : Fin 1 => x) p
   let cA : NormalFormCircuit A := c.map (algebraMap F A)
+  have henv : Fin.cases x p = env := by
+    funext i
+    refine Fin.addCases (m := 1) (n := 6) ?_ ?_ i
+    · intro j
+      have hj : j = 0 := Fin.eq_zero j
+      subst j
+      rfl
+    · intro j
+      rfl
+  rw [henv]
   have hg1 :
       (normalFormChain c).gateValues env 0 = u1 cA x p := by
     simp [normalFormChain, NChain.gateValues, env, cA, u1,
@@ -108,28 +118,11 @@ theorem eval_normalFormChain {A : Type*} [CommRing A] [Algebra F A]
           (Fin.addCases (fun _ : Fin 1 => u2 cA x p)
             (fun _ : Fin 1 => u3 cA x p)) := by
     funext i
-    refine Fin.addCases (m := 1) (n := 2)
-      (motive := fun i =>
-        (normalFormChain c).gateValues env i =
-          Fin.addCases (fun _ : Fin 1 => u1 cA x p)
-            (Fin.addCases (fun _ : Fin 1 => u2 cA x p)
-              (fun _ : Fin 1 => u3 cA x p)) i)
-      (fun j => ?_) (fun j => ?_) i
-    · have hj : j = 0 := Fin.eq_zero j
-      subst j
-      simpa only [Fin.addCases_left] using hg1
-    · refine Fin.addCases (m := 1) (n := 1)
-        (motive := fun j =>
-          (normalFormChain c).gateValues env (Fin.natAdd 1 j) =
-            Fin.addCases (fun _ : Fin 1 => u2 cA x p)
-              (fun _ : Fin 1 => u3 cA x p) j)
-        (fun j => ?_) (fun j => ?_) j
-      · have hj : j = 0 := Fin.eq_zero j
-        subst j
-        simpa only [Fin.addCases_left] using hg2
-      · have hj : j = 0 := Fin.eq_zero j
-        subst j
-        simpa only [Fin.addCases_right] using hg3
+    exact Fin.cases
+      (by simpa only [Fin.addCases_left] using hg1)
+      (fun j => Fin.cases
+        (by simpa only [Fin.addCases_left] using hg2)
+        (fun j => by simpa only [Fin.addCases_right] using hg3) j) i
   change (normalFormChain c).outputForm.eval env
       ((normalFormChain c).gateValues env) = out cA x p
   rw [hgate]
