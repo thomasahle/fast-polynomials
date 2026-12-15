@@ -1,0 +1,89 @@
+/-
+The degree-six normal form as an explicit affine multiplication chain.
+
+`LowerBound.Main` proves the Jacobian obstruction for the paper's six-slot
+normal form.  `RawNormalization` proves that primitive arithmetic circuits can
+be normalized to `NChain`s.  This file connects the two descriptions by
+encoding the six slots, together with the input `x`, as seven external inputs.
+-/
+import FastPoly.LowerBound.Main
+import FastPoly.LowerBound.RawNormalization
+
+namespace FastPoly.LowerBound
+
+open FastPoly.Cost
+open AffineForm
+open MvPolynomial
+
+variable {F : Type*} [CommRing F]
+
+noncomputable def normalFormChain (c : Circuit F) : NChain F 7 3 :=
+  let x0 : AffineForm F 7 0 := AffineForm.input 0
+  let p0 : AffineForm F 7 0 := AffineForm.input (1 : Fin 7)
+  let p1 : AffineForm F 7 1 := AffineForm.input (2 : Fin 7)
+  let p2 : AffineForm F 7 1 := AffineForm.input (3 : Fin 7)
+  let p3 : AffineForm F 7 2 := AffineForm.input (4 : Fin 7)
+  let p4 : AffineForm F 7 2 := AffineForm.input (5 : Fin 7)
+  let p5 : AffineForm F 7 3 := AffineForm.input (6 : Fin 7)
+  let g0 : AffineForm F 7 1 := AffineForm.gateOne
+  let g0₂ : AffineForm F 7 2 := AffineForm.leftEmbed (k := 1) g0
+  let g1₂ : AffineForm F 7 2 := AffineForm.rightEmbed (n := 1) g0
+  let g0₃ : AffineForm F 7 3 := AffineForm.leftEmbed (k := 2) g0
+  let g1₃ : AffineForm F 7 3 :=
+    AffineForm.leftEmbed (k := 1) (AffineForm.rightEmbed (n := 1) g0)
+  let g2₃ : AffineForm F 7 3 := AffineForm.rightEmbed (n := 2) g0
+  .snoc
+    (.snoc
+      (.snoc (.base (AffineForm.zero (R := F) (d := 7)))
+        x0
+        (AffineForm.add (AffineForm.scale c.R10 x0) p0)
+        (AffineForm.zero (R := F) (d := 7)))
+      (AffineForm.add
+        (AffineForm.add (AffineForm.scale c.L21 g0) (AffineForm.scale c.L20 x0)) p1)
+      (AffineForm.add
+        (AffineForm.add (AffineForm.scale c.R21 g0) (AffineForm.scale c.R20 x0)) p2)
+      (AffineForm.zero (R := F) (d := 7)))
+    (AffineForm.add
+      (AffineForm.add (AffineForm.scale c.L32 g1₂) (AffineForm.scale c.L31 g0₂))
+        (AffineForm.scale c.L30 (AffineForm.input 0)))
+      p3)
+    (AffineForm.add
+      (AffineForm.add (AffineForm.scale c.R32 g1₂) (AffineForm.scale c.R31 g0₂))
+        (AffineForm.scale c.R30 (AffineForm.input 0)))
+      p4)
+    (AffineForm.add
+      (AffineForm.add
+        (AffineForm.add (AffineForm.scale c.s3 g2₃) (AffineForm.scale c.s2 g1₃))
+        (AffineForm.scale c.s1 g0₃))
+      (AffineForm.scale c.s0 (AffineForm.input 0)))
+      p5
+
+theorem eval_normalFormChain {A : Type*} [CommRing A] [Algebra F A]
+    (c : Circuit F) (x : A) (p : Fin 6 → A) :
+    (normalFormChain c).eval (Fin.cases x p) =
+      c.out (c.map (algebraMap F A)) x p := by
+  simp [normalFormChain, NChain.eval, NChain.gateValues, AffineForm.eval_add,
+    AffineForm.eval_scale, AffineForm.eval_input, AffineForm.eval_gateOne,
+    AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, Circuit.u1,
+    Circuit.ell2, Circuit.r2, Circuit.u2, Circuit.ell3, Circuit.r3, Circuit.u3,
+    Circuit.out, Circuit.map, Fin.cases]
+  ring
+
+noncomputable def normalFormProgram (c : Circuit F) :
+    MultiplicationProgram F (Fin 7) 1 3 :=
+  (normalFormChain c).toProgram
+
+theorem normalFormProgram_eval {A : Type*} [CommRing A] [Algebra F A]
+    (c : Circuit F) (x : A) (p : Fin 6 → A) :
+    (normalFormProgram c).circuit.eval (Fin.cases x p) 0 =
+      c.out (c.map (algebraMap F A)) x p := by
+  simpa [normalFormProgram] using eval_normalFormChain c x p
+
+theorem outPoly_eq_normalFormChain_eval (c : Circuit F) (xs : Fin 6 → F) (k : Fin 6) :
+    outPoly c xs k =
+      (normalFormChain c).eval (Fin.cases (C (xs k)) X) := by
+  simpa [outPoly] using
+    (eval_normalFormChain (F := F) (A := MvPolynomial (Fin 6) F) c
+      (C (xs k)) X).symm
+
+end FastPoly.LowerBound
