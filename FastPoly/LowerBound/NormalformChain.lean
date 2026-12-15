@@ -16,7 +16,9 @@ open MvPolynomial
 
 variable {F : Type*} [CommRing F]
 
-noncomputable def normalFormChain (c : Circuit F) : NChain F 7 3 :=
+abbrev NormalFormCircuit (F : Type*) := FastPoly.LowerBound.Circuit F
+
+noncomputable def normalFormChain (c : NormalFormCircuit F) : NChain F 7 3 :=
   let x0 : AffineForm F 7 0 := AffineForm.input 0
   let x1 : AffineForm F 7 1 := AffineForm.input 0
   let x2 : AffineForm F 7 2 := AffineForm.input 0
@@ -45,11 +47,11 @@ noncomputable def normalFormChain (c : Circuit F) : NChain F 7 3 :=
   let left3 : AffineForm F 7 2 :=
     AffineForm.add (AffineForm.add (AffineForm.scale c.L32 g1₂)
       (AffineForm.scale c.L31 g0₂))
-      (AffineForm.add (AffineForm.scale c.L30 x2) p3)
+      (AffineForm.add (AffineForm.scale c.L30 x2) p3))
   let right3 : AffineForm F 7 2 :=
     AffineForm.add (AffineForm.add (AffineForm.scale c.R32 g1₂)
       (AffineForm.scale c.R31 g0₂))
-      (AffineForm.add (AffineForm.scale c.R30 x2) p4)
+      (AffineForm.add (AffineForm.scale c.R30 x2) p4))
   let output : AffineForm F 7 3 :=
     AffineForm.add
       (AffineForm.add
@@ -66,27 +68,27 @@ noncomputable def normalFormChain (c : Circuit F) : NChain F 7 3 :=
     left3 right3 output
 
 theorem eval_normalFormChain {A : Type*} [CommRing A] [Algebra F A]
-    (c : Circuit F) (x : A) (p : Fin 6 → A) :
+    (c : NormalFormCircuit F) (x : A) (p : Fin 6 → A) :
     (normalFormChain c).eval (Fin.cases x p) =
-      c.out (c.map (algebraMap F A)) x p := by
+      out (c.map (algebraMap F A)) x p := by
   simp [normalFormChain, NChain.eval, NChain.gateValues, AffineForm.eval_add,
     AffineForm.eval_scale, AffineForm.eval_input, AffineForm.eval_gateOne,
-    AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, Circuit.u1,
-    Circuit.ell2, Circuit.r2, Circuit.u2, Circuit.ell3, Circuit.r3, Circuit.u3,
-    Circuit.out, Circuit.map, Fin.cases]
+    AffineForm.eval_leftEmbed, AffineForm.eval_rightEmbed, u1,
+    ell2, r2, u2, ell3, r3, u3, out, Circuit.map, Fin.cases]
   ring
 
-noncomputable def normalFormProgram (c : Circuit F) :
+noncomputable def normalFormProgram (c : NormalFormCircuit F) :
     FastPoly.Cost.MultiplicationProgram F (Fin 7) 1 3 :=
   (normalFormChain c).toProgram
 
 theorem normalFormProgram_eval {A : Type*} [CommRing A] [Algebra F A]
-    (c : Circuit F) (x : A) (p : Fin 6 → A) :
+    (c : NormalFormCircuit F) (x : A) (p : Fin 6 → A) :
     (normalFormProgram c).circuit.eval (Fin.cases x p) 0 =
-      c.out (c.map (algebraMap F A)) x p := by
+      out (c.map (algebraMap F A)) x p := by
   simpa [normalFormProgram] using eval_normalFormChain c x p
 
-theorem outPoly_eq_normalFormChain_eval (c : Circuit F) (xs : Fin 6 → F) (k : Fin 6) :
+theorem outPoly_eq_normalFormChain_eval (c : NormalFormCircuit F) (xs : Fin 6 → F)
+    (k : Fin 6) :
     outPoly c xs k =
       (normalFormChain c).eval (Fin.cases (C (xs k)) X) := by
   simpa [outPoly] using
